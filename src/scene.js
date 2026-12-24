@@ -5,25 +5,28 @@ import { createEnvironment } from './environment.js';
 import { createEffects } from './effects.js';
 import { createHero } from './heroes.js';
 import { createRockMonster } from './rockmonster.js';
+import { createVillager } from './villagers.js';
 
 export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.95;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.autoUpdate = false; // drawn once per frame, not once per player
+  renderer.shadowMap.autoUpdate = false; // redrawn once for each view, see environment.prepare
   renderer.setScissorTest(true);
   return renderer;
 }
 
-export function createStage(renderer) {
-  const environment = createEnvironment(renderer);
+export function createStage(renderer, land) {
+  const environment = createEnvironment(renderer, land);
   return { scene: environment.scene, environment, effects: createEffects(environment.scene) };
 }
 
 /** index picks the stone colour of a rock monster. */
 export function createFighterView(fighter, index, scene) {
-  const model = fighter.kind === 'rock' ? createRockMonster(index) : createHero(fighter.hero);
+  const model = fighter.kind === 'rock' ? createRockMonster(index, fighter.biome)
+    : fighter.kind === 'villager' ? createVillager(fighter.hero)
+      : createHero(fighter.hero);
   scene.add(model.root);
   return {
     remove: () => scene.remove(model.root),
@@ -32,7 +35,7 @@ export function createFighterView(fighter, index, scene) {
       model.root.position.set(f.x, f.y, f.z);
       model.root.rotation.y = f.yaw;
       // Heroes blink while briefly safe after a hit or a return.
-      model.root.visible = f.kind === 'rock' || f.down > 0 || f.safe === 0 || Math.floor(f.safe * 12) % 2 === 0;
+      model.root.visible = f.kind !== 'player' || f.down > 0 || f.safe === 0 || Math.floor(f.safe * 12) % 2 === 0;
       model.pose(f, dt, time);
     },
   };
@@ -52,16 +55,17 @@ function follower(value, softness) {
   };
 }
 
-export function createChaseCamera(fighter) {
-  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 220);
+export function createChaseCamera(fighter, land) {
+  const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 200);
   // Higher numbers follow more loosely.
-  const followX = follower(fighter.x, 0.2);
-  const followZ = follower(fighter.z, 0.2);
-  const followY = follower(fighter.y, 0.32);
-  const followYaw = follower(fighter.yaw, 0.26);
-  const followLook = follower(fighter.yaw, 0.12);
+  let followX = follower(fighter.x, 0.2);
+  let followZ = follower(fighter.z, 0.2);
+  let followY = follower(fighter.y, 0.32);
+  let followYaw = follower(fighter.yaw, 0.26);
+  let followLook = follower(fighter.yaw, 0.12);
   const followSpeed = follower(0, 0.5);
   let shake = 0;
+  let room = 1; // share of the full distance that is free of trees, walls and hills
   return {
     camera,
     // A slam close by gives a small bump.
@@ -70,6 +74,14 @@ export function createChaseCamera(fighter) {
     },
     update(dt, aspect) {
       const f = fighter;
+      if (Math.hypot(f.x - camera.position.x, f.z - camera.position.z) > 20) {
+        // Woke up at a camp far away: go there at once.
+        followX = follower(f.x, 0.2);
+        followZ = follower(f.z, 0.2);
+        followY = follower(f.y, 0.32);
+        followYaw = follower(f.yaw, 0.26);
+        followLook = follower(f.yaw, 0.12);
+      }
       const x = followX(f.x, dt);
       const y = followY(f.y, dt);
       const z = followZ(f.z, dt);
@@ -81,7 +93,16 @@ export function createChaseCamera(fighter) {
       const jolt = Math.sin(performance.now() * 0.05) * shake;
       // Pulls back a little at speed.
       const distance = 6 + Math.abs(speed) * 0.7;
-      camera.position.set(x - behind.x * distance, y + 3.4 + jolt, z - behind.z * distance);
+      const eye = y + 1.4;
+      const at = (t) => [x - behind.x * distance * t, eye + 2 * t, z - behind.z * distance * t];
+      // Come closer when something is in the way, quickly; move back out slowly.
+      let free = 1;
+      for (let t = 0.1; t <= 1; t += 0.05) {
+        if (land.solid(...at(t), 0.35)) { free = Math.max(0.12, t - 0.07); break; }
+      }
+      room += (free - room) * (1 - Math.exp(-(free < room ? 22 : 2.5) * dt));
+      camera.position.set(...at(room));
+      camera.position.y = Math.max(camera.position.y, land.height(camera.position.x, camera.position.z) + 0.5) + jolt;
       camera.lookAt(x + ahead.x * 2.6, y + 1.2 + jolt, z + ahead.z * 2.6);
       // Tall, narrow views need a wider angle to show enough to the sides.
       camera.fov = (aspect < 1 ? 70 : 57) + Math.max(0, speed) * 4;

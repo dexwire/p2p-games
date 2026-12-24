@@ -1,27 +1,35 @@
 // The rock monster: loose boulders held together by a warm glow that shows in the gaps.
 import * as THREE from '../vendor/three.module.js';
 import { HEROES } from './heroes.js';
-import { Kit, ball, boulder, cone, limb, random } from './kit.js';
+import { Kit, ball, boulder, cone, limb } from './kit.js';
+import { random } from './noise.js';
 
-const PALETTES = [['#75706c', '#6f8f45'], ['#7f6e60', '#7d9a4a'], ['#666f78', '#5e8f5c']];
-const GLOW = '#ff9a3c';
+// cover: what lies on whatever faces up, from this slope (1 is level) onwards.
+const LOOKS = {
+  forest: { stones: ['#75706c', '#7f6e60', '#6d6f66'], cover: '#6f8f45', from: 0.62, glow: '#ffb03c', core: '#fff3c4', crystal: ['#7a9a3c', '#d6ef8a'], size: 1 },
+  snow: { stones: ['#8fa3b8', '#9fb2c4', '#8496ac'], cover: '#f6faff', from: 0.38, glow: '#56d8ff', core: '#eafcff', crystal: ['#5fb8e8', '#e6fbff'], size: 1.05 },
+  volcano: { stones: ['#3a3336', '#453a39', '#332f35'], cover: '#5a4038', from: 0.8, glow: '#ff5a1c', core: '#ffe27a', crystal: ['#c22a0c', '#ffb03c'], size: 1.14 },
+};
 
-export function createRockMonster(index) {
-  const [stone, moss] = PALETTES[index % PALETTES.length];
+export function createRockMonster(index, biome = 'forest') {
+  const look = LOOKS[biome];
+  const stone = look.stones[index % look.stones.length];
+  const GLOW = look.glow;
   const rand = random(index * 31 + 7);
-  const mossColor = new THREE.Color(moss);
+  const cover = new THREE.Color(look.cover);
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
 
-  // Moss settles on whatever faces up.
+  // Moss, snow or ash settles on whatever faces up.
   const mossy = (p, n, c) => {
     c.multiplyScalar(0.9 + rand() * 0.18);
-    if (n.y > 0.62) c.lerp(mossColor, 0.85);
+    if (n.y > look.from) c.lerp(cover, 0.88);
   };
   const rock = (kit, at, scale, mossOn = true) =>
     kit.add(boulder(rand() * 90, 2, 0.45), stone, { at, scale, rot: [0, rand() * 6, 0], finish: 'stone', paint: mossOn ? mossy : undefined });
   const ember = (kit, at, scale) => kit.add(ball(12, 8), GLOW, { at, scale, finish: 'glow' });
 
   const root = new THREE.Group();
+  root.scale.setScalar(look.size);
   const body = new THREE.Group();
   root.add(body);
   const parts = [];
@@ -40,9 +48,15 @@ export function createRockMonster(index) {
   rock(chest, [-0.32, -0.42, -0.08], [0.5, 0.42, 0.5], false);
   rock(chest, [0, -0.55, -0.16], [0.34, 0.34, 0.4], false);
   rock(chest, [0, -0.36, 0.3], [0.5, 0.4, 0.4], false);
-  // Crystals and a small plant on the back.
+  if (biome === 'volcano') {
+    for (let i = 0; i < 7; i++) {
+      const a = -1.2 + i * 0.4;
+      ember(chest, [Math.sin(a) * 0.86, 0.12 + (i % 2) * 0.24, -Math.cos(a) * 0.62], [0.05, 0.2, 0.09]);
+    }
+  }
+  // Crystals on the back
   for (const [x, y, z, h, tilt] of [[0.3, 0.75, 0.42, 0.5, -0.3], [0.08, 0.8, 0.55, 0.7, 0.05], [-0.18, 0.75, 0.48, 0.42, 0.35]]) {
-    chest.add(cone(0.12, h, 6), '#e07b3c', { at: [x, y, z], rot: [0.5, 0, tilt], top: '#ffe0a3', finish: 'gloss' });
+    chest.add(cone(0.12, h, 6), look.crystal[0], { at: [x, y, z], rot: [0.5, 0, tilt], top: look.crystal[1], finish: biome === 'volcano' ? 'glow' : 'gloss' });
   }
   const chestPart = part(chest, [0, 1.42, 0]);
 
@@ -53,9 +67,19 @@ export function createRockMonster(index) {
   rock(head, [0, 0.16, -0.32], [0.46, 0.13, 0.17]); // heavy brow
   ember(head, [0.17, 0.0, -0.4], [0.085, 0.07, 0.06]);
   ember(head, [-0.17, 0.0, -0.4], [0.085, 0.07, 0.06]);
-  head.add(ball(8, 6), '#fff3c4', { at: [0.17, 0.005, -0.445], scale: [0.045, 0.038, 0.03], finish: 'glow', mirror: true });
-  head.add(limb([[0.1, 0.42, 0], [0.12, 0.6, 0.02], [0.18, 0.72, 0]], [0.025, 0.02, 0.012], 6), '#5e8f3c');
-  for (const s of [-1, 1]) head.add(ball(10, 6), '#8cc152', { at: [0.18 + s * 0.11, 0.75, 0], rot: [0, 0, s * 0.5], scale: [0.13, 0.03, 0.07] });
+  head.add(ball(8, 6), look.core, { at: [0.17, 0.005, -0.445], scale: [0.045, 0.038, 0.03], finish: 'glow', mirror: true });
+  if (biome === 'snow') {
+    // Icicle beard and a crown of ice
+    for (let i = -2; i <= 2; i++) {
+      head.add(cone(0.05, 0.3 - Math.abs(i) * 0.05, 5), '#cfeefc', { at: [i * 0.13, -0.42 + Math.abs(i) * 0.03, -0.32], rot: [Math.PI, 0, 0], top: '#8fd3f2', finish: 'gloss' });
+      head.add(cone(0.07, 0.42 - Math.abs(i) * 0.08, 5), '#8fd3f2', { at: [i * 0.17, 0.5 - Math.abs(i) * 0.05, 0.02], rot: [0, 0, -i * 0.22], top: '#ffffff', finish: 'gloss' });
+    }
+  } else if (biome === 'volcano') {
+    // Curved horns and burning cracks
+    head.add(limb([[0.32, 0.25, 0], [0.55, 0.42, -0.02], [0.6, 0.7, -0.12]], [0.13, 0.09, 0.012], 7), '#2a2427', { top: '#ff7a2a', finish: 'stone', mirror: true });
+    for (const s of [-0.12, 0.1]) head.add(cone(0.08, 0.34, 6), '#ff5a1c', { at: [s, 0.52, 0.05], rot: [0.1, 0, -s * 2], top: '#ffe27a', finish: 'glow' });
+  } else head.add(limb([[0.1, 0.42, 0], [0.12, 0.6, 0.02], [0.18, 0.72, 0]], [0.025, 0.02, 0.012], 6), '#5e8f3c');
+  if (biome === 'forest') for (const s of [-1, 1]) head.add(ball(10, 6), '#8cc152', { at: [0.18 + s * 0.11, 0.75, 0], rot: [0, 0, s * 0.5], scale: [0.13, 0.03, 0.07] });
   const headPart = part(head, [0, 2.2, -0.42]);
 
   const arms = [1, -1].map((side) => {
@@ -89,12 +113,14 @@ export function createRockMonster(index) {
   let lift = 0.1;
   let flash = 0;
   let lastHearts = Infinity;
+  let fullHearts;
 
   return {
     root,
     pose(f, dt, time) {
       const breathe = Math.sin(time * 1.6 + index);
-      const { windup, active, downTime, hearts } = f.stats;
+      const { windup, active, downTime } = f.stats;
+      fullHearts ??= f.hearts;
       walk += f.speed * dt * 2.4;
       const step = f.speed ? Math.sin(walk) : 0;
 
@@ -135,7 +161,7 @@ export function createRockMonster(index) {
       if (heap > 0) body.rotation.set(0, 0, 0);
 
       // The glow flares before a slam, and burns hotter as hearts run out.
-      const hurt = 1 - Math.max(0, f.hearts) / hearts;
+      const hurt = 1 - Math.max(0, f.hearts) / fullHearts;
       const charge = f.attackTime >= 0 && f.attackTime < windup ? 1 + Math.sin(time * 30) * 0.3 : 0;
       const power = f.down > 0 ? 0.15 + (1 - heap) * 0.8 : 0.85 + hurt * 0.7 + charge + flash * 2.5;
       glow.color.setRGB(power, power * (1 - hurt * 0.35), power * (1 - hurt * 0.4));

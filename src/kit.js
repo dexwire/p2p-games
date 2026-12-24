@@ -1,34 +1,7 @@
 // Builds models out of simple shapes. A Kit collects coloured pieces and merges them,
 // so a character made of a hundred shapes still costs only a few draw calls per moving part.
 import * as THREE from '../vendor/three.module.js';
-
-/** Repeatable random numbers, so the world looks the same every time. */
-export function random(seed) {
-  let a = seed;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const hash = (x, y, z) => {
-  const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453;
-  return s - Math.floor(s);
-};
-const fade = (t) => t * t * (3 - 2 * t);
-const mix = (a, b, t) => a + (b - a) * t;
-
-/** Smooth noise from 0 to 1. */
-export function noise(x, y, z = 0) {
-  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
-  const u = fade(x - X), v = fade(y - Y), w = fade(z - Z);
-  const layer = (k) => mix(
-    mix(hash(X, Y, k), hash(X + 1, Y, k), u),
-    mix(hash(X, Y + 1, k), hash(X + 1, Y + 1, k), u), v);
-  return mix(layer(Z), layer(Z + 1), w);
-}
+import { fade, hash, mix, noise } from './noise.js';
 
 const std = (options) => new THREE.MeshStandardMaterial({ vertexColors: true, ...options });
 export const FINISH = {
@@ -37,6 +10,7 @@ export const FINISH = {
   metal: std({ roughness: 0.34, metalness: 0.85 }),
   gloss: std({ roughness: 0.12 }),
   stone: std({ roughness: 0.93, flatShading: true }),
+  ice: std({ roughness: 0.18, flatShading: true, emissive: '#1f5f8a', emissiveIntensity: 0.25 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
 };
 
@@ -200,15 +174,22 @@ export class Kit {
     }
   }
 
-  /** Returns a Group. materials can replace a finish, for example { glow: myMaterial }. */
-  build(materials = {}, castShadow = true) {
-    const group = new THREE.Group();
-    for (const [finish, data] of this.parts) {
+  /** The merged shapes, by finish. */
+  geometries() {
+    return new Map([...this.parts].map(([finish, data]) => {
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(data.colors, 3));
       g.setIndex(data.index);
+      return [finish, g];
+    }));
+  }
+
+  /** Returns a Group. materials can replace a finish, for example { glow: myMaterial }. */
+  build(materials = {}, castShadow = true) {
+    const group = new THREE.Group();
+    for (const [finish, g] of this.geometries()) {
       const mesh = new THREE.Mesh(g, materials[finish] ?? FINISH[finish]);
       mesh.castShadow = castShadow && finish !== 'glow';
       mesh.receiveShadow = finish !== 'glow';

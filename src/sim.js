@@ -19,47 +19,46 @@ export const TUNING = {
 export const STATS = {
   player: {
     radius: 0.5, height: 1.6, hearts: 3,
-    windup: 0.1, active: 0.15, recover: 0.2, reach: 1.7, arc: 0.35, reachUp: 1.6,
-    knockback: 11, hitStun: 0.3, safeAfterHit: 0.7, downTime: 2,
+    reachUp: 1.6,
+    knockback: 11, hitStun: 0.3, safeAfterHit: 0.9, downTime: 2.5,
   },
   rock: {
-    radius: 1.1, height: 2.8, hearts: 5,
+    radius: 1.1, height: 2.8, hearts: 6,
     windup: 0.8, active: 0.15, recover: 0.8, reach: 2.3, arc: 0.3, reachUp: 1.3,
     // Too heavy to be knocked around or interrupted. Blocking its slam dazes it.
-    knockback: 3, hitStun: 0, safeAfterHit: 0.3, downTime: 6,
-    speed: 2.2, sight: 7.5, dazed: 1.6, rest: 1,
+    knockback: 3, hitStun: 0, safeAfterHit: 0.15, downTime: 60,
+    speed: 2.6, sight: 9, dazed: 1.6, rest: 1,
+    roam: 26, // how far from home it will follow someone
   },
+  villager: { radius: 0.45, height: 1.6, hearts: 1, speed: 1.3, roam: 5, hears: 3.2 },
 };
 
-export const ARENA_HALF = 18;
+// Each hero's three swings. Pressing attack again in time leads to the next one.
+// The third is the finisher: slower, stronger, and different for everyone.
+// hurts: hearts taken. lunge: push forward. push: how hard the target is thrown. leap: jump speed.
+const swipe = { windup: 0.1, active: 0.14, recover: 0.14, reach: 1.7, arc: 0.2, hurts: 1, lunge: 4, push: 1 };
+export const COMBOS = [
+  // Blinx spins and hits everything around him.
+  [swipe, swipe, { ...swipe, windup: 0.12, active: 0.3, recover: 0.28, reach: 2.1, arc: -1, hurts: 2, lunge: 6, push: 2 }],
+  // Sledge brings the hammer down with a burst of lightning.
+  [{ ...swipe, windup: 0.13, reach: 1.9 }, { ...swipe, windup: 0.13, reach: 1.9 }, { ...swipe, windup: 0.3, recover: 0.4, reach: 2.7, arc: -0.2, hurts: 3, lunge: 5, push: 3 }],
+  // Rang leaps and smashes.
+  [{ ...swipe, windup: 0.08, active: 0.12 }, { ...swipe, windup: 0.08, active: 0.12 }, { ...swipe, windup: 0.26, active: 0.16, recover: 0.26, reach: 2, hurts: 2, lunge: 11, push: 3, leap: 5 }],
+  // Muddletop fires a blast from his crystal.
+  [swipe, swipe, { ...swipe, windup: 0.24, active: 0.2, recover: 0.3, reach: 5, arc: 0.75, hurts: 2, lunge: -3, push: 3 }],
+];
+const COMBO_PAUSE = 0.4; // seconds after a swing in which the next press still continues the combo
+
 const STEP_UP = 0.3;
 const BUFFER = 0.12; // a press slightly too early still counts
+const ATTACK_BUFFER = 0.35; // longer, so tapping quickly runs through the combo
 const COYOTE = 0.1; // a jump slightly after leaving a ledge still counts
 
-// x, z: centre. w, d: full size. h: height above the ground.
-export const BLOCKS = [
-  { x: 0, z: 0, w: 5, d: 5, h: 1 },
-  { x: 0, z: 0, w: 2.4, d: 2.4, h: 2 },
-  { x: -10, z: -6, w: 3, d: 3, h: 1 },
-  { x: 10, z: 6, w: 3, d: 3, h: 1 },
-  { x: -10, z: 8, w: 6, d: 1.5, h: 1.4 },
-  { x: 10, z: -8, w: 6, d: 1.5, h: 1.4 },
-];
-
-export const PLAYER_SPAWNS = [
-  { x: -4, z: 13, yaw: 0 },
-  { x: 4, z: 13, yaw: 0 },
-  { x: -4, z: -13, yaw: Math.PI },
-  { x: 4, z: -13, yaw: Math.PI },
-];
-
+const STEEPEST = 1.25; // rise over run that can still be walked up
 const GNOME = 3;
 
-const ROCK_SPAWNS = [
-  { x: -8, z: 1, yaw: Math.PI },
-  { x: 8, z: -1, yaw: 0 },
-  { x: 0, z: -6, yaw: 0 },
-];
+// Tougher monsters further from home.
+const ROCK_HEARTS = { forest: 6, snow: 8, volcano: 10 };
 
 const NEUTRAL = { x: 0, y: 0, jump: false, attack: false, block: false };
 
@@ -68,41 +67,65 @@ export const forward = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
 /** hero: which of the four characters a player is. Only the gnome's dome changes the rules. */
 export function createFighter(kind, spawn, hero = 0) {
   return {
-    kind, // 'player' or 'rock'
+    kind, // 'player', 'rock' or 'villager'
     stats: STATS[kind],
     spawn,
     hero,
+    biome: spawn.biome, // rock monsters only
     blocksAllRound: kind === 'player' && hero === GNOME,
-    x: spawn.x, y: 0, z: spawn.z, yaw: spawn.yaw,
+    x: spawn.x, y: spawn.y ?? 0, z: spawn.z, yaw: spawn.yaw,
     vy: 0, pushX: 0, pushZ: 0,
     grounded: true, blocking: false, speed: 0,
-    hearts: STATS[kind].hearts,
+    hearts: ROCK_HEARTS[spawn.biome] ?? STATS[kind].hearts,
+    combo: 0, // which of the three swings
+    comboTime: 0, // seconds left to continue
     attackTime: -1, // seconds into the swing, or -1 when not swinging
     hitThisSwing: new Set(),
     jumpBuffer: 0, attackBuffer: 0, coyote: 0, airJumps: 1,
-    stun: 0, safe: 0, down: 0, rest: 0, taunter: null, taunt: 0, provoking: null, blockedFlash: 0,
+    stun: 0, safe: 0, down: 0, rest: 0, wander: null, talking: null, taunter: null, taunt: 0, provoking: null, blockedFlash: 0,
   };
 }
 
-export function createWorld() {
-  return { fighters: ROCK_SPAWNS.map((spawn) => createFighter('rock', spawn)), events: [] };
+/** land: see land.js. */
+export function createWorld(land) {
+  const place = (spawn) => ({ ...spawn, y: land.height(spawn.x, spawn.z) });
+  return {
+    land,
+    fighters: [
+      ...land.monsters.map((spawn) => createFighter('rock', place(spawn))),
+      ...land.villagers.map((spawn, i) => createFighter('villager', place(spawn), i)),
+    ],
+    events: [],
+  };
 }
 
 export function isStriking(f) {
-  return f.attackTime >= f.stats.windup && f.attackTime < f.stats.windup + f.stats.active;
+  const { windup, active } = swingOf(f);
+  return f.attackTime >= windup && f.attackTime < windup + active;
+}
+
+/** Timing and reach of the swing a fighter is making or would make now. */
+export const swingOf = (f) => (f.kind === 'player' ? COMBOS[f.hero][f.combo] : f.stats);
+
+/** Turns a player into another hero, on the spot. */
+export function changeHero(f, hero, events) {
+  Object.assign(f, { hero, blocksAllRound: hero === GNOME, attackTime: -1, combo: 0, comboTime: 0 });
+  emit(events, 'change', f);
 }
 
 /**
  * inputs: Map of fighter -> { x, y, jump, attack, block }. jump/attack are true on the press only.
- * Things worth showing (jump, land, slam, hit, block, down, return) are added to world.events.
+ * Things worth showing (jump, airjump, land, slam, hit, block, taunt, burn, finisher, change, down, return) are added to world.events.
  */
 export function step(world, inputs, dt) {
   for (const f of world.fighters) {
-    const input = f.kind === 'rock' ? rockInput(f, world, dt) : inputs.get(f) ?? NEUTRAL;
-    stepFighter(f, input, dt, world.events);
+    const input = f.kind === 'rock' ? rockInput(f, world, dt)
+      : f.kind === 'villager' ? villagerInput(f, world, dt)
+        : inputs.get(f) ?? NEUTRAL;
+    stepFighter(f, input, dt, world);
   }
   for (const f of world.fighters) if (f.kind === 'player') provoke(f, world);
-  separate(world.fighters);
+  separate(world);
   for (const f of world.fighters) if (isStriking(f)) strike(f, world);
 }
 
@@ -135,32 +158,39 @@ function emit(events, type, f, extra) {
   events.push({ type, kind: f.kind, fighter: f, x: f.x, y: f.y, z: f.z, ...extra });
 }
 
-function stepFighter(f, input, dt, events) {
+function stepFighter(f, input, dt, world) {
+  const { land, events } = world;
   const T = TUNING;
   const tick = (key) => { f[key] = Math.max(0, f[key] - dt); };
-  ['stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'coyote'].forEach(tick);
+  ['comboTime', 'stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'coyote'].forEach(tick);
 
   if (f.down > 0) {
     tick('down');
+    // A heap of rocks waits until nobody is standing next to it.
+    if (f.kind === 'rock' && f.down < 1 && world.fighters.some((p) => p.kind === 'player' && Math.hypot(p.x - f.x, p.z - f.z) < 10)) f.down = 1;
     if (f.down === 0) {
-      respawn(f);
+      comeBack(f, land);
       emit(events, 'return', f);
     }
     return;
   }
 
   if (input.jump) f.jumpBuffer = BUFFER;
-  if (input.attack) f.attackBuffer = BUFFER;
+  if (input.attack) f.attackBuffer = f.kind === 'player' ? ATTACK_BUFFER : BUFFER;
 
   if (f.attackTime >= 0) {
-    const { windup, active, recover } = f.stats;
+    const { windup, active, recover } = swingOf(f);
     const before = f.attackTime;
     f.attackTime += dt;
     if (f.kind === 'rock' && before < windup && f.attackTime >= windup) {
       const dir = forward(f.yaw);
       emit(events, 'slam', f, { x: f.x + dir.x * 1.9, z: f.z + dir.z * 1.9 });
     }
-    if (f.attackTime > windup + active + recover) f.attackTime = -1;
+    if (f.kind === 'player' && f.combo === 2 && before < windup && f.attackTime >= windup) emit(events, 'finisher', f);
+    if (f.attackTime > windup + active + recover) {
+      f.attackTime = -1;
+      f.comboTime = f.combo < 2 ? COMBO_PAUSE : 0;
+    }
   }
 
   const inControl = f.stun === 0;
@@ -192,69 +222,152 @@ function stepFighter(f, input, dt, events) {
       f.attackTime = 0;
       f.attackBuffer = 0;
       f.hitThisSwing.clear();
+      if (f.kind === 'player') {
+        f.combo = f.comboTime > 0 ? f.combo + 1 : 0;
+        const { lunge, leap } = swingOf(f);
+        const dir = forward(f.yaw);
+        f.pushX += dir.x * lunge;
+        f.pushZ += dir.z * lunge;
+        if (leap && f.grounded) {
+          f.vy = leap;
+          f.grounded = false;
+        }
+      }
     }
   }
   f.speed = move;
 
   const dir = forward(f.yaw);
-  f.x += (dir.x * move + f.pushX) * dt;
-  f.z += (dir.z * move + f.pushZ) * dt;
+  let dx = (dir.x * move + f.pushX) * dt;
+  let dz = (dir.z * move + f.pushZ) * dt;
+  const length = Math.hypot(dx, dz);
+  if (length > 0) {
+    const here = land.height(f.x, f.z);
+    const rise = land.height(f.x + dx, f.z + dz) - here;
+    if (rise > STEEPEST * length && f.y + rise < here + rise + STEP_UP) {
+      // Too steep: slide along the slope instead of up it.
+      const gx = land.height(f.x + 0.5, f.z) - land.height(f.x - 0.5, f.z);
+      const gz = land.height(f.x, f.z + 0.5) - land.height(f.x, f.z - 0.5);
+      const g = gx * gx + gz * gz || 1;
+      const up = (dx * gx + dz * gz) / g;
+      dx -= gx * up;
+      dz -= gz * up;
+    }
+  }
+  f.x += dx;
+  f.z += dz;
   const drag = Math.exp(-5 * dt);
   f.pushX *= drag;
   f.pushZ *= drag;
-  collideWalls(f);
+  collide(f, land);
 
   f.vy = Math.max(-16, f.vy - T.gravity * dt);
   f.y += f.vy * dt;
   const wasGrounded = f.grounded;
   const impact = -f.vy;
-  const floor = floorUnder(f);
-  f.grounded = f.vy <= 0 && f.y <= floor;
+  const floor = floorUnder(f, land);
+  // Stay on the ground when walking down a slope, rather than hopping down it.
+  const stick = wasGrounded ? length * STEEPEST * 1.5 + 0.02 : 0;
+  f.grounded = f.vy <= 0 && f.y <= floor + stick;
   if (f.grounded) {
     f.y = floor;
     f.vy = 0;
     if (!wasGrounded && impact > 4) emit(events, 'land', f);
   }
+
+  if (f.kind === 'player') {
+    const out = land.lava(f.x, f.y, f.z);
+    if (out) burn(f, out, events);
+  }
 }
 
-// Distance from a fighter's centre to the nearest point of a block.
-function nearest(f, b) {
-  const dx = f.x - Math.min(Math.max(f.x, b.x - b.w / 2), b.x + b.w / 2);
-  const dz = f.z - Math.min(Math.max(f.z, b.z - b.d / 2), b.z + b.d / 2);
-  return { dx, dz, dist: Math.hypot(dx, dz) };
+// Lava throws players back out. It costs a heart, unless they were hurt a moment ago.
+function burn(f, out, events) {
+  f.vy = 9;
+  f.grounded = false;
+  f.pushX = out.x * 12;
+  f.pushZ = out.z * 12;
+  f.stun = 0.35;
+  f.attackTime = -1;
+  f.blocking = false;
+  emit(events, 'burn', f);
+  if (f.safe > 0) return;
+  f.safe = f.stats.safeAfterHit;
+  loseHeart(f, events);
 }
 
-function floorUnder(f) {
-  let floor = 0;
-  for (const b of BLOCKS) {
-    if (b.h <= f.y + STEP_UP && nearest(f, b).dist < f.stats.radius * 0.8) floor = Math.max(floor, b.h);
+function loseHeart(f, events, count = 1) {
+  f.hearts -= count;
+  if (f.hearts > 0) return;
+  f.down = f.stats.downTime;
+  f.attackTime = -1;
+  f.blocking = false;
+  emit(events, 'down', f);
+}
+
+/** Distance from a point to the side of an obstacle (negative inside), and the direction out of it. */
+export function edgeOf(c, x, z) {
+  let dx = x - c.x;
+  let dz = z - c.z;
+  if (c.r !== undefined) {
+    const d = Math.hypot(dx, dz);
+    return { dist: d - c.r, x: d > 0 ? dx / d : 1, z: d > 0 ? dz / d : 0 };
+  }
+  // A box, possibly turned. Work in its own directions, then turn the answer back.
+  const cos = Math.cos(c.yaw ?? 0), sin = Math.sin(c.yaw ?? 0);
+  const lx = dx * cos - dz * sin;
+  const lz = dx * sin + dz * cos;
+  const ox = Math.abs(lx) - c.w / 2;
+  const oz = Math.abs(lz) - c.d / 2;
+  let nx, nz, dist;
+  if (ox <= 0 && oz <= 0) {
+    [nx, nz] = ox > oz ? [Math.sign(lx) || 1, 0] : [0, Math.sign(lz) || 1];
+    dist = Math.max(ox, oz);
+  } else {
+    nx = Math.max(0, ox) * Math.sign(lx);
+    nz = Math.max(0, oz) * Math.sign(lz);
+    dist = Math.hypot(nx, nz);
+    nx /= dist;
+    nz /= dist;
+  }
+  return { dist, x: nx * cos + nz * sin, z: -nx * sin + nz * cos };
+}
+
+function floorUnder(f, land) {
+  let floor = land.height(f.x, f.z);
+  for (const c of land.near(f.x, f.z)) {
+    if (c.top <= f.y + STEP_UP && c.top > floor && edgeOf(c, f.x, f.z).dist < f.stats.radius * 0.8) floor = c.top;
   }
   return floor;
 }
 
-function collideWalls(f) {
+function collide(f, land) {
   const { radius } = f.stats;
-  for (const b of BLOCKS) {
-    if (f.y >= b.h - STEP_UP) continue;
-    const { dx, dz, dist } = nearest(f, b);
+  for (const c of land.near(f.x, f.z)) {
+    if (f.y >= c.top - STEP_UP) continue;
+    const { dist, x, z } = edgeOf(c, f.x, f.z);
     if (dist >= radius) continue;
-    if (dist > 0) {
-      f.x += (dx / dist) * (radius - dist);
-      f.z += (dz / dist) * (radius - dist);
-    } else {
-      // Centre is inside the block: leave through the closest side.
-      const outX = b.w / 2 + radius - Math.abs(f.x - b.x);
-      const outZ = b.d / 2 + radius - Math.abs(f.z - b.z);
-      if (outX < outZ) f.x += (f.x < b.x ? -1 : 1) * outX;
-      else f.z += (f.z < b.z ? -1 : 1) * outZ;
+    f.x += x * (radius - dist);
+    f.z += z * (radius - dist);
+  }
+  const away = Math.hypot(f.x, f.z);
+  if (away > land.radius) {
+    f.x *= land.radius / away;
+    f.z *= land.radius / away;
+  }
+  if (f.kind === 'rock') {
+    // Monsters never get into the village.
+    const { x, z, r } = land.village;
+    const d = Math.hypot(f.x - x, f.z - z);
+    if (d < r + radius) {
+      const k = (r + radius) / (d || 1);
+      f.x = x + (f.x - x) * k;
+      f.z = z + (f.z - z) * k;
     }
   }
-  const limit = ARENA_HALF - radius;
-  f.x = Math.min(limit, Math.max(-limit, f.x));
-  f.z = Math.min(limit, Math.max(-limit, f.z));
 }
 
-function separate(fighters) {
+function separate({ fighters, land }) {
   for (let i = 0; i < fighters.length; i++) {
     for (let j = i + 1; j < fighters.length; j++) {
       const a = fighters[i];
@@ -267,12 +380,12 @@ function separate(fighters) {
       if (overlap <= 0) continue;
       const nx = dist > 0 ? dx / dist : 1;
       const nz = dist > 0 ? dz / dist : 0;
-      // A rock monster is heavy: players get pushed aside, it does not.
-      const shareA = a.kind === b.kind ? 0.5 : a.kind === 'rock' ? 0 : 1;
+      // A rock monster is heavy: others get pushed aside, it does not.
+      const shareA = a.kind === b.kind ? 0.5 : a.kind === 'rock' ? 0 : b.kind === 'rock' ? 1 : 0.5;
       a.x -= nx * overlap * shareA; a.z -= nz * overlap * shareA;
       b.x += nx * overlap * (1 - shareA); b.z += nz * overlap * (1 - shareA);
-      collideWalls(a);
-      collideWalls(b);
+      collide(a, land);
+      collide(b, land);
     }
   }
 }
@@ -284,10 +397,11 @@ function tooFarApart(a, b) {
 
 function strike(attacker, { fighters, events }) {
   const dir = forward(attacker.yaw);
-  const { reach, arc, reachUp } = attacker.stats;
+  const { reach, arc, hurts = 1, push = 1 } = swingOf(attacker);
+  const { reachUp } = attacker.stats;
   for (const target of fighters) {
-    // Players are a team, so only the other kind can be hit.
-    if (target.kind === attacker.kind || attacker.hitThisSwing.has(target)) continue;
+    // Players are a team, and nobody can hurt a villager.
+    if (target.kind === attacker.kind || target.kind === 'villager' || attacker.hitThisSwing.has(target)) continue;
     if (target.down > 0 || target.safe > 0) continue;
     const dx = target.x - attacker.x;
     const dz = target.z - attacker.z;
@@ -319,11 +433,10 @@ function strike(attacker, { fighters, events }) {
       return;
     }
 
-    const { knockback, hitStun, safeAfterHit, downTime } = target.stats;
-    target.hearts -= 1;
+    const { knockback, hitStun, safeAfterHit } = target.stats;
     target.safe = safeAfterHit;
-    target.pushX = nx * knockback;
-    target.pushZ = nz * knockback;
+    target.pushX = nx * knockback * push;
+    target.pushZ = nz * knockback * push;
     if (hitStun > 0) {
       target.stun = hitStun;
       target.attackTime = -1;
@@ -332,41 +445,81 @@ function strike(attacker, { fighters, events }) {
       target.grounded = false;
     }
     emit(events, 'hit', target, { ...spot, by: attacker });
-    if (target.hearts <= 0) {
-      target.down = downTime;
-      target.attackTime = -1;
-      emit(events, 'down', target);
-    }
+    loseHeart(target, events, hurts);
   }
 }
 
-function respawn(f) {
-  Object.assign(f, createFighter(f.kind, f.spawn, f.hero), { safe: 1.5 });
+// Heroes come back at the closest camp. Monsters pull themselves together where they fell.
+function comeBack(f, land) {
+  const { x, y, z, yaw } = f;
+  Object.assign(f, createFighter(f.kind, f.spawn, f.hero), { safe: 2 });
+  if (f.kind === 'rock') {
+    Object.assign(f, { x, y, z, yaw });
+    return;
+  }
+  const camp = land.camps.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b));
+  const a = f.hero * 1.57 + 0.8; // each hero has a side of the fire
+  f.x = camp.x + Math.sin(a) * 2;
+  f.z = camp.z + Math.cos(a) * 2;
+  f.y = land.height(f.x, f.z);
+  f.yaw = a + Math.PI; // back to the fire, facing out
+}
+
+// Villagers stroll about near home, and stop to face a hero who comes close.
+function villagerInput(f, { fighters }, dt) {
+  f.rest = Math.max(0, f.rest - dt);
+  f.talking = null;
+  let best = f.stats.hears;
+  for (const p of fighters) {
+    if (p.kind !== 'player' || p.down > 0) continue;
+    const dist = Math.hypot(p.x - f.x, p.z - f.z);
+    if (dist < best) { best = dist; f.talking = p; }
+  }
+  if (f.talking) return { ...NEUTRAL, x: steer(f, f.talking).x };
+  if (!f.wander) {
+    if (f.rest > 0) return NEUTRAL;
+    const a = Math.random() * Math.PI * 2;
+    const d = Math.random() * f.stats.roam;
+    f.wander = { x: f.spawn.x + Math.sin(a) * d, z: f.spawn.z + Math.cos(a) * d };
+    f.rest = 8; // gives up if something is in the way
+  }
+  const { x, dist, diff } = steer(f, f.wander);
+  if (dist < 0.5 || f.rest === 0) {
+    f.wander = null;
+    f.rest = 1.5 + Math.random() * 5;
+    return NEUTRAL;
+  }
+  return { ...NEUTRAL, x, y: Math.abs(diff) < 0.7 ? -1 : 0 };
+}
+
+// Stick position that turns towards a goal, with the distance and the angle left to turn.
+function steer(f, goal) {
+  const dx = goal.x - f.x, dz = goal.z - f.z;
+  const wanted = Math.atan2(-dx, -dz);
+  const diff = Math.atan2(Math.sin(wanted - f.yaw), Math.cos(wanted - f.yaw));
+  return { x: Math.max(-0.7, Math.min(0.7, -diff * 2)), dist: Math.hypot(dx, dz), diff };
 }
 
 // Rock monsters walk to the nearest player they can see, then wind up a slow slam.
-function rockInput(f, world, dt) {
+function rockInput(f, { fighters, land }, dt) {
+  const inVillage = (p) => Math.hypot(p.x - land.village.x, p.z - land.village.z) < land.village.r;
   f.rest = Math.max(0, f.rest - dt);
   f.taunt = Math.max(0, f.taunt - dt);
-  if (f.taunt === 0 || f.taunter?.down > 0) f.taunter = null;
+  if (f.taunt === 0 || f.taunter?.down > 0 || (f.taunter && inVillage(f.taunter))) f.taunter = null;
   if (f.attackTime >= 0) return NEUTRAL;
 
   let target = f.taunter;
   let best = f.stats.sight;
-  for (const p of world.fighters) {
+  for (const p of fighters) {
     if (f.taunter) break;
-    if (p.kind !== 'player' || p.down > 0) continue;
+    if (p.kind !== 'player' || p.down > 0 || inVillage(p)) continue;
+    if (Math.hypot(p.x - f.spawn.x, p.z - f.spawn.z) > f.stats.roam) continue;
     const dist = Math.hypot(p.x - f.x, p.z - f.z);
     if (dist < best) { best = dist; target = p; }
   }
 
-  const goal = target ?? f.spawn;
-  const dist = Math.hypot(goal.x - f.x, goal.z - f.z);
-  if (!target && dist < 0.5) return NEUTRAL;
-
-  const wanted = Math.atan2(-(goal.x - f.x), -(goal.z - f.z));
-  const diff = Math.atan2(Math.sin(wanted - f.yaw), Math.cos(wanted - f.yaw));
-  const x = Math.max(-0.6, Math.min(0.6, -diff * 2));
+  const { x, dist, diff } = steer(f, target ?? f.spawn);
+  if (!target && dist < 0.8) return NEUTRAL;
   const inReach = target !== null && dist < f.stats.reach + 0.1;
   const attack = inReach && f.rest === 0 && Math.abs(diff) < 0.4;
   if (attack) f.rest = f.stats.windup + f.stats.active + f.stats.recover + f.stats.rest;
