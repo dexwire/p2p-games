@@ -295,6 +295,8 @@ function stepFighter(f, input, dt, world) {
       f.hitThisSwing.clear();
       if (f.kind === 'player') {
         f.combo = f.comboTime > 0 ? f.combo + 1 : 0;
+        // Used up. Otherwise a finisher cut short by a hit or a dash would lead to a fourth swing.
+        f.comboTime = 0;
         const { lunge } = swingOf(f);
         const dir = forward(f.yaw);
         f.pushX += dir.x * lunge;
@@ -315,7 +317,7 @@ function stepFighter(f, input, dt, world) {
   if (length > 0) {
     const here = land.height(f.x, f.z);
     const rise = land.height(f.x + dx, f.z + dz) - here;
-    if (rise > STEEPEST * length && f.y + rise < here + rise + STEP_UP) {
+    if (rise > STEEPEST * length && f.y < here + Math.max(STEP_UP, rise)) {
       // Too steep: slide along the slope instead of up it.
       const gx = land.height(f.x + 0.5, f.z) - land.height(f.x - 0.5, f.z);
       const gz = land.height(f.x, f.z + 0.5) - land.height(f.x, f.z - 0.5);
@@ -335,7 +337,7 @@ function stepFighter(f, input, dt, world) {
   f.vy = Math.max(f.gliding ? -moves.glide : -16, f.vy - T.gravity * dt);
   // A dash in the air stays level.
   if (f.dash > 0 && !f.grounded && moves.b === 'dash') f.vy = 0;
-  f.y += f.vy * dt;
+  f.y = Math.max(f.y + f.vy * dt, land.height(f.x, f.z)); // the slope can rise faster than a jump
   const wasGrounded = f.grounded;
   const impact = -f.vy;
   const floor = floorUnder(f, land);
@@ -472,8 +474,10 @@ function separate({ fighters, land }) {
       const shareA = a.kind === b.kind ? 0.5 : a.kind === 'rock' ? 0 : b.kind === 'rock' ? 1 : 0.5;
       a.x -= nx * overlap * shareA; a.z -= nz * overlap * shareA;
       b.x += nx * overlap * (1 - shareA); b.z += nz * overlap * (1 - shareA);
-      collide(a, land);
-      collide(b, land);
+      for (const f of [a, b]) {
+        collide(f, land);
+        f.y = Math.max(f.y, land.height(f.x, f.z)); // pushed uphill
+      }
     }
   }
 }

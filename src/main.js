@@ -19,7 +19,7 @@ const views = world.fighters.map((f, i) => createFighterView(f, i, scene, land))
 
 // The heroes line up behind the title until someone joins.
 let lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i), i, scene));
-const players = []; // { device, fighter, chase, hud }
+const players = []; // { device, fighter, chase, hud, looks: the heroes built so far }
 const idleCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
 
 const hudRoot = document.querySelector('#hud');
@@ -52,7 +52,9 @@ function swapHero(player, index) {
   changeHero(fighter, (fighter.hero + 1) % HEROES.length, world.events);
   const at = world.fighters.indexOf(fighter);
   views[at].remove();
-  views[at] = createFighterView(fighter, index, scene, land);
+  // Built once and kept, so switching back and forth does not fill up memory.
+  views[at] = player.looks[fighter.hero] ??= createFighterView(fighter, index, scene, land);
+  views[at].show();
   showHero(player, index);
 }
 
@@ -68,8 +70,9 @@ function join(device, inputs) {
   const fighter = createFighter('player', land.spawns[index], index);
   fighter.player = index;
   world.fighters.push(fighter);
-  views.push(createFighterView(fighter, index, scene, land));
-  players.push({ device, fighter, chase: createChaseCamera(fighter, land), hud: createHud(index) });
+  const view = createFighterView(fighter, index, scene, land);
+  views.push(view);
+  players.push({ looks: { [fighter.hero]: view }, device, fighter, chase: createChaseCamera(fighter, land), hud: createHud(index) });
   showHero(players[index], index);
   title.hidden = true;
   lineup.forEach((view) => view.remove());
@@ -229,6 +232,14 @@ fullscreenButton.addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen().catch(() => {});
   fullscreenButton.blur(); // so Space and Enter go back to the game
+});
+
+// Shows a fault on screen, so that it can be reported instead of looking like a mystery freeze.
+addEventListener('error', ({ message, filename, lineno }) => {
+  const note = document.querySelector('#fault');
+  if (!note.hidden || !message) return;
+  note.textContent = `Something broke. Reload to play on. (${message}, ${filename?.split('/').pop()}:${lineno})`;
+  note.hidden = false;
 });
 
 let last = performance.now();
