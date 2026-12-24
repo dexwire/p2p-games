@@ -11,7 +11,7 @@ A simple third-person splitscreen game for kids, for 1 to 4 players on one scree
 
 Apart from the dome they play the same. Players can't hurt each other.
 
-Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Blocking the slam from the front dazes them. After five hits they fall into a heap, and a few seconds later they pull themselves back together.
+Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Blocking the slam from the front dazes them. Raising a block also makes the closest monster go for the blocker, for as long as the block is held and 4 seconds more. A mark over its head shows whose block drew it. After five hits they fall into a heap, and a few seconds later they pull themselves back together.
 
 | Control | Controller | Keyboard 1 | Keyboard 2 |
 | --- | --- | --- | --- |

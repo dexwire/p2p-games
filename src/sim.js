@@ -8,6 +8,8 @@ export const TUNING = {
   gravity: 24,
   jumpSpeed: 8.6, // peaks near 1.5 m: one jump per 1 m step
   airJumpSpeed: 8.2, // the second jump
+  tauntRange: 14, // how far away a block can draw a monster
+  tauntTime: 4, // seconds it stays interested after the block ends
   blockMoveScale: 0.35,
 };
 
@@ -78,7 +80,7 @@ export function createFighter(kind, spawn, hero = 0) {
     attackTime: -1, // seconds into the swing, or -1 when not swinging
     hitThisSwing: new Set(),
     jumpBuffer: 0, attackBuffer: 0, coyote: 0, airJumps: 1,
-    stun: 0, safe: 0, down: 0, rest: 0, blockedFlash: 0,
+    stun: 0, safe: 0, down: 0, rest: 0, taunter: null, taunt: 0, provoking: null, blockedFlash: 0,
   };
 }
 
@@ -99,8 +101,34 @@ export function step(world, inputs, dt) {
     const input = f.kind === 'rock' ? rockInput(f, world, dt) : inputs.get(f) ?? NEUTRAL;
     stepFighter(f, input, dt, world.events);
   }
+  for (const f of world.fighters) if (f.kind === 'player') provoke(f, world);
   separate(world.fighters);
   for (const f of world.fighters) if (isStriking(f)) strike(f, world);
+}
+
+// Raising a block makes the closest monster go for the blocker, whoever it was after before.
+// It stays the same monster until the block is dropped or the monster falls.
+function provoke(player, { fighters, events }) {
+  if (!player.blocking) {
+    player.provoking = null;
+    return;
+  }
+  if (!player.provoking || player.provoking.down > 0) {
+    let best = TUNING.tauntRange;
+    player.provoking = null;
+    for (const f of fighters) {
+      const dist = Math.hypot(f.x - player.x, f.z - player.z);
+      if (f.kind === 'rock' && f.down === 0 && dist < best) {
+        best = dist;
+        player.provoking = f;
+      }
+    }
+    if (!player.provoking) return;
+    player.provoking.taunter = player;
+    emit(events, 'taunt', player.provoking, { by: player });
+  }
+  // Someone else may have drawn it since; the latest block wins.
+  if (player.provoking.taunter === player) player.provoking.taunt = TUNING.tauntTime;
 }
 
 function emit(events, type, f, extra) {
@@ -319,11 +347,14 @@ function respawn(f) {
 // Rock monsters walk to the nearest player they can see, then wind up a slow slam.
 function rockInput(f, world, dt) {
   f.rest = Math.max(0, f.rest - dt);
+  f.taunt = Math.max(0, f.taunt - dt);
+  if (f.taunt === 0 || f.taunter?.down > 0) f.taunter = null;
   if (f.attackTime >= 0) return NEUTRAL;
 
-  let target = null;
+  let target = f.taunter;
   let best = f.stats.sight;
   for (const p of world.fighters) {
+    if (f.taunter) break;
     if (p.kind !== 'player' || p.down > 0) continue;
     const dist = Math.hypot(p.x - f.x, p.z - f.z);
     if (dist < best) { best = dist; target = p; }

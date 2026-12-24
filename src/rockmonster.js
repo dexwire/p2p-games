@@ -1,5 +1,6 @@
 // The rock monster: loose boulders held together by a warm glow that shows in the gaps.
 import * as THREE from '../vendor/three.module.js';
+import { HEROES } from './heroes.js';
 import { Kit, ball, boulder, cone, limb, random } from './kit.js';
 
 const PALETTES = [['#75706c', '#6f8f45'], ['#7f6e60', '#7d9a4a'], ['#666f78', '#5e8f5c']];
@@ -75,6 +76,15 @@ export function createRockMonster(index) {
     return part(kit, [side * 0.44, 0.68, 0.02]);
   });
 
+  // An exclamation mark in the colour of the hero whose block drew it.
+  const markColor = new THREE.MeshBasicMaterial({ toneMapped: false });
+  const mark = new Kit()
+    .add(cone(0.13, 0.5, 8), '#ffffff', { at: [0, 0.35, 0], rot: [Math.PI, 0, 0], finish: 'glow' })
+    .add(ball(10, 8), '#ffffff', { finish: 'glow', scale: 0.095 })
+    .build({ glow: markColor });
+  mark.scale.setScalar(1.7);
+  root.add(mark);
+
   let walk = 0;
   let lift = 0.1;
   let flash = 0;
@@ -91,6 +101,12 @@ export function createRockMonster(index) {
       if (f.hearts < lastHearts) flash = 1;
       lastHearts = f.hearts;
       flash = Math.max(0, flash - dt * 4);
+
+      mark.visible = f.taunter !== null && f.down === 0;
+      if (mark.visible) {
+        markColor.color.set(HEROES[f.taunter.hero].color);
+        mark.position.y = 3.15 + Math.abs(Math.sin(time * 5)) * 0.15;
+      }
 
       let wanted = 0.12;
       if (f.attackTime >= 0) wanted = f.attackTime < windup ? 2.9 : 0.75;

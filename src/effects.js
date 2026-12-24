@@ -98,6 +98,7 @@ export function createEffects(scene) {
         burst(sparks, 12, at, { speed: 5, up: 2.5, size: 0.075, life: 0.3, gravity: 4, colors: event.by.kind === 'player' ? [HEROES[event.by.hero].color, '#ffffff', '#ffd36b'] : ['#ffd36b', '#fff3cf', '#ff9a3c'] });
         if (event.kind === 'rock') burst(chips, 8, at, { speed: 3.5, up: 4, size: 0.1, life: 0.8, gravity: 16, colors: STONE });
       }
+      if (event.type === 'taunt') burst(sparks, 14, { x: at.x, y: at.y + 3.2, z: at.z }, { speed: 2.5, up: 1.5, size: 0.08, life: 0.45, gravity: 2, colors: [HEROES[event.by.hero].color, '#ffffff'] });
       if (event.type === 'block') burst(sparks, 26, at, { speed: 7, up: 3, size: 0.085, life: 0.4, gravity: 6, colors: ['#bfeaff', '#ffffff', '#ffd36b'] });
       if (event.type === 'down' || event.type === 'return') {
         const big = event.kind === 'rock';
