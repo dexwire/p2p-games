@@ -272,6 +272,46 @@ test('Sledge flies high on the second jump and comes down slowly; a third press 
   assert.ok(fly(true).seconds < 1);
 });
 
+test('a finisher cut short by a hit or a dash never leads to a fourth swing', () => {
+  for (let hero = 0; hero < 4; hero++) {
+    for (const cut of [(p) => { p.attackTime = -1; p.stun = 0.3; }, (p) => { p.attackTime = -1; }]) {
+      const p = player(9, 0, 0, hero);
+      const world = { fighters: [p], events: [], shots: [], land: field };
+      const press = () => step(world, new Map([[p, { ...idle, attack: true }]]), 1 / 60);
+      for (let i = 0; i < 200 && p.combo < 2; i++) press();
+      assert.equal(p.combo, 2);
+      cut(p);
+      for (let i = 0; i < 40; i++) press();
+      assert.ok(COMBOS[hero][p.combo]);
+    }
+  }
+});
+
+test('a minute of random play with every hero among the monsters breaks nothing', () => {
+  let seed = 7;
+  const chance = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const world = createWorld(real);
+  const heroes = [0, 1, 2, 3].map((hero) => {
+    const m = real.monsters[hero * 3];
+    return createFighter('player', { x: m.x + 2, z: m.z, y: real.height(m.x + 2, m.z), yaw: 0 }, hero);
+  });
+  world.fighters.push(...heroes);
+  const stick = heroes.map(() => ({ x: 0, y: 0, block: false }));
+  for (let frame = 0; frame < 3600; frame++) {
+    step(world, new Map(heroes.map((f, i) => {
+      if (chance() < 0.04) stick[i] = { x: chance() * 2 - 1, y: chance() * 2 - 1.4, block: chance() < 0.3 };
+      if (chance() < 0.004) changeHero(f, Math.floor(chance() * 4), world.events);
+      return [f, { ...stick[i], jump: chance() < 0.05, attack: chance() < 0.15 }];
+    })), 1 / 60);
+    world.events.length = 0;
+    for (const f of world.fighters) {
+      assert.ok([f.x, f.y, f.z, f.yaw, f.vy, f.pushX, f.pushZ].every(Number.isFinite));
+      assert.ok(f.kind !== 'player' || COMBOS[f.hero][f.combo]);
+      assert.ok(f.y > real.height(f.x, f.z) - 0.01);
+    }
+  }
+});
+
 test('waiting too long starts the combo again', () => {
   const p = player(5, 13);
   run([p], [{ attack: true }], 1.2);

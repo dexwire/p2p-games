@@ -42,3 +42,4 @@ kbd.y { background: #f2b632; color: #2b2a24; }
 .moves kbd:not(:first-child) { margin-left: 10px; }
 /* Below the name of the second player, which starts at the middle of the screen. */
 [data-players="2"] #join-hint, [data-players="3"] #join-hint { top: 64px; }
+#fault { position: fixed; right: 0; bottom: 0; left: 0; margin: 0; padding: 10px 16px; background: #8f1d33; color: #fff; font-size: 15px; text-align: center; }

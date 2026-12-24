@@ -37,6 +37,10 @@ export function createFighterView(fighter, index, scene, land) {
   const ring = fighter.player === undefined ? null : new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: PLAYER_COLORS[fighter.player], transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   if (ring) scene.add(ring);
   return {
+    show() {
+      scene.add(model.root);
+      if (ring) scene.add(ring);
+    },
     remove() {
       scene.remove(model.root);
       if (ring) scene.remove(ring);
