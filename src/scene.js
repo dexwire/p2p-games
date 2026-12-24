@@ -21,9 +21,9 @@ export function createStage(renderer) {
   return { scene: environment.scene, environment, effects: createEffects(environment.scene) };
 }
 
-/** index picks the hero for a player, or the stone colour for a rock monster. */
+/** index picks the stone colour of a rock monster. */
 export function createFighterView(fighter, index, scene) {
-  const model = fighter.kind === 'rock' ? createRockMonster(index) : createHero(index);
+  const model = fighter.kind === 'rock' ? createRockMonster(index) : createHero(fighter.hero);
   scene.add(model.root);
   return {
     remove: () => scene.remove(model.root),
@@ -38,10 +38,29 @@ export function createFighterView(fighter, index, scene) {
   };
 }
 
+// Follows a value like a soft spring: it starts gently, catches up, and never overshoots.
+function follower(value, softness) {
+  let speed = 0;
+  return (target, dt) => {
+    const w = 2 / softness;
+    const gap = value - target;
+    const pull = (speed + w * gap) * dt;
+    const fade = Math.exp(-w * dt);
+    speed = (speed - w * pull) * fade;
+    value = target + (gap + pull) * fade;
+    return value;
+  };
+}
+
 export function createChaseCamera(fighter) {
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 220);
-  let yaw = fighter.yaw;
-  let y = fighter.y;
+  // Higher numbers follow more loosely.
+  const followX = follower(fighter.x, 0.2);
+  const followZ = follower(fighter.z, 0.2);
+  const followY = follower(fighter.y, 0.32);
+  const followYaw = follower(fighter.yaw, 0.26);
+  const followLook = follower(fighter.yaw, 0.12);
+  const followSpeed = follower(0, 0.5);
   let shake = 0;
   return {
     camera,
@@ -51,16 +70,21 @@ export function createChaseCamera(fighter) {
     },
     update(dt, aspect) {
       const f = fighter;
-      const turn = Math.atan2(Math.sin(f.yaw - yaw), Math.cos(f.yaw - yaw));
-      yaw += turn * (1 - Math.exp(-9 * dt));
-      y += (f.y - y) * (1 - Math.exp(-6 * dt));
+      const x = followX(f.x, dt);
+      const y = followY(f.y, dt);
+      const z = followZ(f.z, dt);
+      const speed = followSpeed(f.down > 0 ? 0 : f.speed / 7, dt);
+      // The view swings round after the hero, and looks into the turn a little sooner than it moves.
+      const behind = forward(followYaw(f.yaw, dt));
+      const ahead = forward(followLook(f.yaw, dt));
       shake *= Math.exp(-7 * dt);
-      const dir = forward(yaw);
       const jolt = Math.sin(performance.now() * 0.05) * shake;
-      camera.position.set(f.x - dir.x * 6.2, y + 3.5 + jolt, f.z - dir.z * 6.2);
-      camera.lookAt(f.x + dir.x * 3, y + 1.15 + jolt, f.z + dir.z * 3);
+      // Pulls back a little at speed.
+      const distance = 6 + Math.abs(speed) * 0.7;
+      camera.position.set(x - behind.x * distance, y + 3.4 + jolt, z - behind.z * distance);
+      camera.lookAt(x + ahead.x * 2.6, y + 1.2 + jolt, z + ahead.z * 2.6);
       // Tall, narrow views need a wider angle to show enough to the sides.
-      camera.fov = aspect < 1 ? 70 : 58;
+      camera.fov = (aspect < 1 ? 70 : 57) + Math.max(0, speed) * 4;
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
     },

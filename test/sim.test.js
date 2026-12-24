@@ -41,6 +41,21 @@ test('jump leaves the ground and lands again', () => {
   assert.ok(p.grounded);
 });
 
+test('a second jump in the air goes higher, a third does nothing', () => {
+  const height = (jumps) => {
+    const p = player(5, 13);
+    let top = 0;
+    for (let frame = 0; frame < 120; frame++) {
+      const jump = frame % 18 === 0 && frame / 18 < jumps;
+      run([p], [{ jump }], 1 / 60);
+      top = Math.max(top, p.y);
+    }
+    return top;
+  };
+  assert.ok(height(2) > height(1) + 1);
+  assert.ok(Math.abs(height(3) - height(2)) < 0.01);
+});
+
 test('blocks stop a walk, and a jump gets on top', () => {
   const p = player(0, 5);
   run([p], [{ y: -1 }], 1);
@@ -90,6 +105,12 @@ test('blocking does not help against a slam from behind', () => {
   const [r, p] = [rock(5, 11, Math.PI), player(5, 13, Math.PI)];
   run([r, p], [{}, { block: true }], ONE_SLAM);
   assert.equal(p.hearts, STATS.player.hearts - 1);
+});
+
+test('the dome of the gnome also stops a slam from behind', () => {
+  const [r, p] = [rock(5, 11, Math.PI), createFighter('player', { x: 5, z: 13, yaw: Math.PI }, 3)];
+  run([r, p], [{}, { block: true }], ONE_SLAM);
+  assert.equal(p.hearts, STATS.player.hearts);
 });
 
 test('rock monsters come after a player nearby, and go home when nobody is near', () => {
