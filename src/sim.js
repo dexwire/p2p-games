@@ -8,16 +8,27 @@ export const TUNING = {
   gravity: 24,
   jumpSpeed: 8.6, // peaks near 1.5 m: one jump per 1 m step
   blockMoveScale: 0.35,
-  attackReach: 2.2,
-  attackArc: 0.35, // minimum dot product, so roughly 70 degrees either side
-  attackActive: 0.15,
-  attackRecover: 0.2,
-  maxHearts: 3,
+};
+
+// reach is measured from the attacker's centre to the edge of the target.
+// arc is a minimum dot product: 0.35 is roughly 70 degrees either side.
+// reachUp is how far above the attacker's feet a target can stand and still be hit.
+export const STATS = {
+  player: {
+    radius: 0.5, height: 1.6, hearts: 3,
+    windup: 0.1, active: 0.15, recover: 0.2, reach: 1.7, arc: 0.35, reachUp: 1.6,
+    knockback: 11, hitStun: 0.3, safeAfterHit: 0.7, downTime: 2,
+  },
+  rock: {
+    radius: 1.1, height: 2.8, hearts: 5,
+    windup: 0.8, active: 0.15, recover: 0.8, reach: 2.3, arc: 0.3, reachUp: 1.3,
+    // Too heavy to be knocked around or interrupted. Blocking its slam dazes it.
+    knockback: 3, hitStun: 0, safeAfterHit: 0.3, downTime: 6,
+    speed: 2.2, sight: 7.5, dazed: 1.6, rest: 1,
+  },
 };
 
 export const ARENA_HALF = 18;
-const RADIUS = 0.5;
-const HEIGHT = 1.6;
 const STEP_UP = 0.3;
 const BUFFER = 0.12; // a press slightly too early still counts
 const COYOTE = 0.1; // a jump slightly after leaving a ledge still counts
@@ -39,58 +50,68 @@ export const PLAYER_SPAWNS = [
   { x: 4, z: -13, yaw: Math.PI },
 ];
 
+const ROCK_SPAWNS = [
+  { x: -8, z: 1, yaw: Math.PI },
+  { x: 8, z: -1, yaw: 0 },
+  { x: 0, z: -6, yaw: 0 },
+];
+
 const NEUTRAL = { x: 0, y: 0, jump: false, attack: false, block: false };
 
 export const forward = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
 
 export function createFighter(kind, spawn) {
   return {
-    kind, // 'player', 'dummy' (stands still) or 'bonker' (swings at players)
+    kind, // 'player' or 'rock'
+    stats: STATS[kind],
     spawn,
-    windup: kind === 'bonker' ? 0.6 : 0.08,
     x: spawn.x, y: 0, z: spawn.z, yaw: spawn.yaw,
     vy: 0, pushX: 0, pushZ: 0,
     grounded: true, blocking: false, speed: 0,
-    hearts: TUNING.maxHearts,
+    hearts: STATS[kind].hearts,
     attackTime: -1, // seconds into the swing, or -1 when not swinging
     hitThisSwing: new Set(),
     jumpBuffer: 0, attackBuffer: 0, coyote: 0,
-    stun: 0, safe: 0, down: 0, think: 1.5, blockedFlash: 0,
+    stun: 0, safe: 0, down: 0, rest: 0, blockedFlash: 0,
   };
 }
 
 export function createWorld() {
-  return {
-    fighters: [
-      createFighter('dummy', { x: -7, z: 3, yaw: Math.PI }),
-      createFighter('dummy', { x: 7, z: -3, yaw: 0 }),
-      createFighter('bonker', { x: 0, z: 6, yaw: Math.PI }),
-    ],
-  };
+  return { fighters: ROCK_SPAWNS.map((spawn) => createFighter('rock', spawn)), events: [] };
 }
 
 export function isStriking(f) {
-  return f.attackTime >= f.windup && f.attackTime < f.windup + TUNING.attackActive;
+  return f.attackTime >= f.stats.windup && f.attackTime < f.stats.windup + f.stats.active;
 }
 
-/** inputs: Map of fighter -> { x, y, jump, attack, block }. jump/attack are true on the press only. */
+/**
+ * inputs: Map of fighter -> { x, y, jump, attack, block }. jump/attack are true on the press only.
+ * Things worth showing (jump, land, slam, hit, block, down, return) are added to world.events.
+ */
 export function step(world, inputs, dt) {
   for (const f of world.fighters) {
-    const input = f.kind === 'bonker' ? bonkerInput(f, world, dt) : inputs.get(f) ?? NEUTRAL;
-    stepFighter(f, input, dt);
+    const input = f.kind === 'rock' ? rockInput(f, world, dt) : inputs.get(f) ?? NEUTRAL;
+    stepFighter(f, input, dt, world.events);
   }
   separate(world.fighters);
-  for (const f of world.fighters) if (isStriking(f)) strike(f, world.fighters);
+  for (const f of world.fighters) if (isStriking(f)) strike(f, world);
 }
 
-function stepFighter(f, input, dt) {
+function emit(events, type, f, extra) {
+  events.push({ type, kind: f.kind, fighter: f, x: f.x, y: f.y, z: f.z, ...extra });
+}
+
+function stepFighter(f, input, dt, events) {
   const T = TUNING;
   const tick = (key) => { f[key] = Math.max(0, f[key] - dt); };
   ['stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'coyote'].forEach(tick);
 
   if (f.down > 0) {
     tick('down');
-    if (f.down === 0) respawn(f);
+    if (f.down === 0) {
+      respawn(f);
+      emit(events, 'return', f);
+    }
     return;
   }
 
@@ -98,8 +119,14 @@ function stepFighter(f, input, dt) {
   if (input.attack) f.attackBuffer = BUFFER;
 
   if (f.attackTime >= 0) {
+    const { windup, active, recover } = f.stats;
+    const before = f.attackTime;
     f.attackTime += dt;
-    if (f.attackTime > f.windup + T.attackActive + T.attackRecover) f.attackTime = -1;
+    if (f.kind === 'rock' && before < windup && f.attackTime >= windup) {
+      const dir = forward(f.yaw);
+      emit(events, 'slam', f, { x: f.x + dir.x * 1.9, z: f.z + dir.z * 1.9 });
+    }
+    if (f.attackTime > windup + active + recover) f.attackTime = -1;
   }
 
   const inControl = f.stun === 0;
@@ -109,7 +136,7 @@ function stepFighter(f, input, dt) {
   if (inControl) {
     f.yaw -= input.x * T.turnSpeed * dt;
     // Stick up is negative y on a gamepad.
-    move = -input.y * (input.y < 0 ? T.forwardSpeed : T.backwardSpeed);
+    move = -input.y * (f.stats.speed ?? (input.y < 0 ? T.forwardSpeed : T.backwardSpeed));
     if (f.blocking) move *= T.blockMoveScale;
 
     if (f.grounded) f.coyote = COYOTE;
@@ -117,6 +144,7 @@ function stepFighter(f, input, dt) {
       f.vy = T.jumpSpeed;
       f.grounded = false;
       f.jumpBuffer = f.coyote = 0;
+      emit(events, 'jump', f);
     }
     if (f.attackBuffer > 0 && f.attackTime < 0 && !f.blocking) {
       f.attackTime = 0;
@@ -136,11 +164,14 @@ function stepFighter(f, input, dt) {
 
   f.vy = Math.max(-16, f.vy - T.gravity * dt);
   f.y += f.vy * dt;
+  const wasGrounded = f.grounded;
+  const impact = -f.vy;
   const floor = floorUnder(f);
   f.grounded = f.vy <= 0 && f.y <= floor;
   if (f.grounded) {
     f.y = floor;
     f.vy = 0;
+    if (!wasGrounded && impact > 4) emit(events, 'land', f);
   }
 }
 
@@ -154,28 +185,29 @@ function nearest(f, b) {
 function floorUnder(f) {
   let floor = 0;
   for (const b of BLOCKS) {
-    if (b.h <= f.y + STEP_UP && nearest(f, b).dist < RADIUS * 0.8) floor = Math.max(floor, b.h);
+    if (b.h <= f.y + STEP_UP && nearest(f, b).dist < f.stats.radius * 0.8) floor = Math.max(floor, b.h);
   }
   return floor;
 }
 
 function collideWalls(f) {
+  const { radius } = f.stats;
   for (const b of BLOCKS) {
     if (f.y >= b.h - STEP_UP) continue;
     const { dx, dz, dist } = nearest(f, b);
-    if (dist >= RADIUS) continue;
+    if (dist >= radius) continue;
     if (dist > 0) {
-      f.x += (dx / dist) * (RADIUS - dist);
-      f.z += (dz / dist) * (RADIUS - dist);
+      f.x += (dx / dist) * (radius - dist);
+      f.z += (dz / dist) * (radius - dist);
     } else {
       // Centre is inside the block: leave through the closest side.
-      const outX = b.w / 2 + RADIUS - Math.abs(f.x - b.x);
-      const outZ = b.d / 2 + RADIUS - Math.abs(f.z - b.z);
+      const outX = b.w / 2 + radius - Math.abs(f.x - b.x);
+      const outZ = b.d / 2 + radius - Math.abs(f.z - b.z);
       if (outX < outZ) f.x += (f.x < b.x ? -1 : 1) * outX;
       else f.z += (f.z < b.z ? -1 : 1) * outZ;
     }
   }
-  const limit = ARENA_HALF - RADIUS;
+  const limit = ARENA_HALF - radius;
   f.x = Math.min(limit, Math.max(-limit, f.x));
   f.z = Math.min(limit, Math.max(-limit, f.z));
 }
@@ -185,56 +217,84 @@ function separate(fighters) {
     for (let j = i + 1; j < fighters.length; j++) {
       const a = fighters[i];
       const b = fighters[j];
-      if (a.down > 0 || b.down > 0 || Math.abs(a.y - b.y) > HEIGHT) continue;
+      if (a.down > 0 || b.down > 0 || tooFarApart(a, b)) continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const dist = Math.hypot(dx, dz);
-      const overlap = RADIUS * 2 - dist;
+      const overlap = a.stats.radius + b.stats.radius - dist;
       if (overlap <= 0) continue;
       const nx = dist > 0 ? dx / dist : 1;
       const nz = dist > 0 ? dz / dist : 0;
-      a.x -= nx * overlap / 2; a.z -= nz * overlap / 2;
-      b.x += nx * overlap / 2; b.z += nz * overlap / 2;
+      // A rock monster is heavy: players get pushed aside, it does not.
+      const shareA = a.kind === b.kind ? 0.5 : a.kind === 'rock' ? 0 : 1;
+      a.x -= nx * overlap * shareA; a.z -= nz * overlap * shareA;
+      b.x += nx * overlap * (1 - shareA); b.z += nz * overlap * (1 - shareA);
       collideWalls(a);
       collideWalls(b);
     }
   }
 }
 
-function strike(attacker, fighters) {
+// True when one is standing above the other's head.
+function tooFarApart(a, b) {
+  return a.y > b.y + b.stats.height || b.y > a.y + a.stats.height;
+}
+
+function strike(attacker, { fighters, events }) {
   const dir = forward(attacker.yaw);
+  const { reach, arc, reachUp } = attacker.stats;
   for (const target of fighters) {
-    if (target === attacker || attacker.hitThisSwing.has(target)) continue;
+    // Players are a team, so only the other kind can be hit.
+    if (target.kind === attacker.kind || attacker.hitThisSwing.has(target)) continue;
     if (target.down > 0 || target.safe > 0) continue;
     const dx = target.x - attacker.x;
     const dz = target.z - attacker.z;
     const dist = Math.hypot(dx, dz) || 0.001;
-    if (dist > TUNING.attackReach || Math.abs(target.y - attacker.y) > HEIGHT) continue;
+    if (dist > reach + target.stats.radius) continue;
+    if (target.y - attacker.y > reachUp || attacker.y > target.y + target.stats.height) continue;
     const nx = dx / dist;
     const nz = dz / dist;
-    if (nx * dir.x + nz * dir.z < TUNING.attackArc) continue;
+    if (nx * dir.x + nz * dir.z < arc) continue;
 
     attacker.hitThisSwing.add(target);
+    // Where the blow lands, for effects.
+    const edge = dist - target.stats.radius * 0.8;
+    const spot = {
+      x: attacker.x + nx * edge,
+      y: Math.max(attacker.y, target.y) + 1,
+      z: attacker.z + nz * edge,
+    };
     const facing = forward(target.yaw);
     const seesIt = -(nx * facing.x + nz * facing.z) > 0;
     if (target.blocking && seesIt) {
-      // Blocked: no heart lost, and the attacker bounces off.
+      // Blocked: no heart lost, and the attacker is dazed.
       target.blockedFlash = 0.25;
-      attacker.pushX = -nx * 9;
-      attacker.pushZ = -nz * 9;
-      attacker.stun = 0.3;
-      continue;
+      target.pushX = nx * 4;
+      target.pushZ = nz * 4;
+      attacker.stun = attacker.stats.dazed ?? 0.3;
+      attacker.attackTime = -1;
+      emit(events, 'block', target, spot);
+      return;
     }
+
+    const { knockback, hitStun, safeAfterHit, downTime } = target.stats;
     target.hearts -= 1;
-    target.stun = 0.3;
-    target.safe = 0.7;
-    target.attackTime = -1;
-    target.blocking = false;
-    target.pushX = nx * 11;
-    target.pushZ = nz * 11;
-    target.vy = 4;
-    target.grounded = false;
-    if (target.hearts <= 0) target.down = 1.5;
+    target.safe = safeAfterHit;
+    target.pushX = nx * knockback;
+    target.pushZ = nz * knockback;
+    if (hitStun > 0) {
+      target.stun = hitStun;
+      target.attackTime = -1;
+      target.blocking = false;
+      target.vy = 4;
+      target.grounded = false;
+    }
+    emit(events, 'hit', target, spot);
+    if (target.hearts <= 0) {
+      target.down = downTime;
+      target.attackTime = -1;
+      emit(events, 'down', target);
+    }
   }
 }
 
@@ -242,19 +302,28 @@ function respawn(f) {
   Object.assign(f, createFighter(f.kind, f.spawn), { safe: 1.5 });
 }
 
-function bonkerInput(f, world, dt) {
+// Rock monsters walk to the nearest player they can see, then wind up a slow slam.
+function rockInput(f, world, dt) {
+  f.rest = Math.max(0, f.rest - dt);
+  if (f.attackTime >= 0) return NEUTRAL;
+
   let target = null;
-  let best = 4.5;
+  let best = f.stats.sight;
   for (const p of world.fighters) {
     if (p.kind !== 'player' || p.down > 0) continue;
     const dist = Math.hypot(p.x - f.x, p.z - f.z);
     if (dist < best) { best = dist; target = p; }
   }
-  if (!target) return NEUTRAL;
-  const wanted = Math.atan2(-(target.x - f.x), -(target.z - f.z));
+
+  const goal = target ?? f.spawn;
+  const dist = Math.hypot(goal.x - f.x, goal.z - f.z);
+  if (!target && dist < 0.5) return NEUTRAL;
+
+  const wanted = Math.atan2(-(goal.x - f.x), -(goal.z - f.z));
   const diff = Math.atan2(Math.sin(wanted - f.yaw), Math.cos(wanted - f.yaw));
-  f.think = Math.max(0, f.think - dt);
-  const attack = f.think === 0 && best < TUNING.attackReach && Math.abs(diff) < 0.5;
-  if (attack) f.think = 1.8;
-  return { ...NEUTRAL, x: Math.max(-1, Math.min(1, -diff * 3)), attack };
+  const x = Math.max(-0.6, Math.min(0.6, -diff * 2));
+  const inReach = target !== null && dist < f.stats.reach + 0.1;
+  const attack = inReach && f.rest === 0 && Math.abs(diff) < 0.4;
+  if (attack) f.rest = f.stats.windup + f.stats.active + f.stats.recover + f.stats.rest;
+  return { ...NEUTRAL, x, y: !inReach && Math.abs(diff) < 0.9 ? -1 : 0, attack };
 }

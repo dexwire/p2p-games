@@ -1,0 +1,128 @@
+// The rock monster: loose boulders held together by a warm glow that shows in the gaps.
+import * as THREE from '../vendor/three.module.js';
+import { Kit, ball, boulder, cone, limb, random } from './kit.js';
+
+const PALETTES = [['#75706c', '#6f8f45'], ['#7f6e60', '#7d9a4a'], ['#666f78', '#5e8f5c']];
+const GLOW = '#ff9a3c';
+
+export function createRockMonster(index) {
+  const [stone, moss] = PALETTES[index % PALETTES.length];
+  const rand = random(index * 31 + 7);
+  const mossColor = new THREE.Color(moss);
+  const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+
+  // Moss settles on whatever faces up.
+  const mossy = (p, n, c) => {
+    c.multiplyScalar(0.9 + rand() * 0.18);
+    if (n.y > 0.62) c.lerp(mossColor, 0.85);
+  };
+  const rock = (kit, at, scale, mossOn = true) =>
+    kit.add(boulder(rand() * 90, 2, 0.45), stone, { at, scale, rot: [0, rand() * 6, 0], finish: 'stone', paint: mossOn ? mossy : undefined });
+  const ember = (kit, at, scale) => kit.add(ball(12, 8), GLOW, { at, scale, finish: 'glow' });
+
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  const parts = [];
+  const part = (kit, at, parent = body) => {
+    const group = kit.build({ glow });
+    group.position.set(...at);
+    parent.add(group);
+    parts.push({ group, home: group.position.clone(), spin: rand() * 4 - 2, out: 0.4 + rand() * 0.5, rest: 0.25 + rand() * 0.2 });
+    return group;
+  };
+
+  const chest = new Kit();
+  ember(chest, [0, -0.12, 0], [0.72, 0.6, 0.55]);
+  rock(chest, [0, 0.2, 0.05], [0.98, 0.74, 0.76]);
+  rock(chest, [0.3, -0.42, -0.12], [0.52, 0.42, 0.48], false);
+  rock(chest, [-0.32, -0.42, -0.08], [0.5, 0.42, 0.5], false);
+  rock(chest, [0, -0.55, -0.16], [0.34, 0.34, 0.4], false);
+  rock(chest, [0, -0.36, 0.3], [0.5, 0.4, 0.4], false);
+  // Crystals and a small plant on the back.
+  for (const [x, y, z, h, tilt] of [[0.3, 0.75, 0.42, 0.5, -0.3], [0.08, 0.8, 0.55, 0.7, 0.05], [-0.18, 0.75, 0.48, 0.42, 0.35]]) {
+    chest.add(cone(0.12, h, 6), '#e07b3c', { at: [x, y, z], rot: [0.5, 0, tilt], top: '#ffe0a3', finish: 'gloss' });
+  }
+  const chestPart = part(chest, [0, 1.42, 0]);
+
+  const head = new Kit();
+  ember(head, [0, -0.22, 0.06], [0.3, 0.2, 0.28]);
+  rock(head, [0, 0.12, 0], [0.5, 0.38, 0.45]);
+  rock(head, [0, -0.2, -0.12], [0.4, 0.2, 0.38], false);
+  rock(head, [0, 0.16, -0.32], [0.46, 0.13, 0.17]); // heavy brow
+  ember(head, [0.17, 0.0, -0.4], [0.085, 0.07, 0.06]);
+  ember(head, [-0.17, 0.0, -0.4], [0.085, 0.07, 0.06]);
+  head.add(ball(8, 6), '#fff3c4', { at: [0.17, 0.005, -0.445], scale: [0.045, 0.038, 0.03], finish: 'glow', mirror: true });
+  head.add(limb([[0.1, 0.42, 0], [0.12, 0.6, 0.02], [0.18, 0.72, 0]], [0.025, 0.02, 0.012], 6), '#5e8f3c');
+  for (const s of [-1, 1]) head.add(ball(10, 6), '#8cc152', { at: [0.18 + s * 0.11, 0.75, 0], rot: [0, 0, s * 0.5], scale: [0.13, 0.03, 0.07] });
+  const headPart = part(head, [0, 2.2, -0.42]);
+
+  const arms = [1, -1].map((side) => {
+    const kit = new Kit();
+    rock(kit, [side * 0.05, 0.05, 0], [0.44, 0.4, 0.42]);
+    ember(kit, [side * 0.1, -0.36, -0.02], [0.18, 0.2, 0.18]);
+    rock(kit, [side * 0.1, -0.62, -0.03], [0.27, 0.27, 0.27], false);
+    ember(kit, [side * 0.08, -0.88, -0.05], [0.2, 0.18, 0.2]);
+    rock(kit, [side * 0.06, -1.2, -0.08], [0.46, 0.42, 0.48]);
+    return part(kit, [side * 1.05, 1.78, -0.05]);
+  });
+
+  const legs = [1, -1].map((side) => {
+    const kit = new Kit();
+    ember(kit, [0, 0, 0], [0.24, 0.2, 0.24]);
+    rock(kit, [0, -0.2, 0], [0.3, 0.26, 0.3], false);
+    rock(kit, [0, -0.44, -0.08], [0.38, 0.24, 0.44], false);
+    return part(kit, [side * 0.44, 0.68, 0.02]);
+  });
+
+  let walk = 0;
+  let lift = 0.1;
+  let flash = 0;
+  let lastHearts = Infinity;
+
+  return {
+    root,
+    pose(f, dt, time) {
+      const breathe = Math.sin(time * 1.6 + index);
+      const { windup, active, downTime, hearts } = f.stats;
+      walk += f.speed * dt * 2.4;
+      const step = f.speed ? Math.sin(walk) : 0;
+
+      if (f.hearts < lastHearts) flash = 1;
+      lastHearts = f.hearts;
+      flash = Math.max(0, flash - dt * 4);
+
+      let wanted = 0.12;
+      if (f.attackTime >= 0) wanted = f.attackTime < windup ? 2.9 : 0.75;
+      lift += (wanted - lift) * (1 - Math.exp(-(wanted === 0.75 ? 34 : 6) * dt));
+      const dazed = f.stun > 0;
+
+      arms.forEach((arm, i) => {
+        const side = i ? -1 : 1;
+        arm.rotation.set(lift + step * side * 0.35, 0, side * (dazed ? 0.35 : 0.08 + breathe * 0.02));
+      });
+      legs.forEach((leg, i) => { leg.rotation.set(step * (i ? -1 : 1) * 0.5, 0, 0); });
+      chestPart.rotation.set(0, 0, 0);
+      headPart.rotation.set(dazed ? 0.3 : 0, 0, dazed ? Math.sin(time * 9) * 0.25 : 0);
+      const slamming = f.attackTime >= windup && f.attackTime < windup + active + 0.35;
+      body.rotation.set(slamming ? -0.28 : f.attackTime >= 0 ? 0.12 : 0, 0, step * 0.06);
+
+      // Falls into a heap, waits, then pulls itself back together.
+      const since = downTime - f.down;
+      const heap = f.down > 0 ? Math.min(1, since * 2.6, f.down / 0.9) : 0;
+      const k = heap * heap;
+      for (const p of parts) {
+        p.group.position.set(p.home.x * (1 + p.out * k), p.home.y + (p.rest - p.home.y) * k + (p.group === chestPart ? breathe * 0.02 : 0), p.home.z * (1 + p.out * k) - (p.group === headPart ? k * 0.5 : 0));
+        p.group.rotation.x += p.spin * k * 0.5;
+        p.group.rotation.z += p.spin * k * 0.35;
+      }
+      if (heap > 0) body.rotation.set(0, 0, 0);
+
+      // The glow flares before a slam, and burns hotter as hearts run out.
+      const hurt = 1 - Math.max(0, f.hearts) / hearts;
+      const charge = f.attackTime >= 0 && f.attackTime < windup ? 1 + Math.sin(time * 30) * 0.3 : 0;
+      const power = f.down > 0 ? 0.15 + (1 - heap) * 0.8 : 0.85 + hurt * 0.7 + charge + flash * 2.5;
+      glow.color.setRGB(power, power * (1 - hurt * 0.35), power * (1 - hurt * 0.4));
+    },
+  };
+}
