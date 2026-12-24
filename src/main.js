@@ -1,22 +1,22 @@
 import * as THREE from '../vendor/three.module.js';
-import { createFighter, createWorld, PLAYER_SPAWNS, step, TUNING } from './sim.js';
+import { createFighter, createWorld, PLAYER_SPAWNS, step } from './sim.js';
 import { pollInputs } from './input.js';
-import { createChaseCamera, createFighterView, createScene, PLAYER_COLORS } from './scene.js';
+import { createChaseCamera, createFighterView, createRenderer, createStage } from './scene.js';
+import { HEROES } from './heroes.js';
 import { splitScreen } from './layout.js';
 
 const MAX_PLAYERS = PLAYER_SPAWNS.length;
 const debug = new URLSearchParams(location.search).has('debug');
 
-const renderer = new THREE.WebGLRenderer({ canvas: document.querySelector('#game'), antialias: true });
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.autoUpdate = false; // drawn once per frame, not once per player
-renderer.setScissorTest(true);
-
-const scene = createScene();
+const renderer = createRenderer(document.querySelector('#game'));
+const { scene, environment, effects } = createStage(renderer);
 const world = createWorld();
-const views = world.fighters.map((f) => createFighterView(f, f.kind === 'bonker' ? '#e76f51' : '#c9b79c', scene));
+const views = world.fighters.map((f, i) => createFighterView(f, i, scene));
+
+// The heroes line up behind the title until someone joins.
+let lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }), i, scene));
 const players = []; // { device, fighter, chase, hud }
-const idleCamera = new THREE.PerspectiveCamera(50, 1, 0.1, 150);
+const idleCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 220);
 
 const hudRoot = document.querySelector('#hud');
 const title = document.querySelector('#title');
@@ -25,9 +25,9 @@ const joinHint = document.querySelector('#join-hint');
 function createHud(index) {
   const el = document.createElement('div');
   el.className = 'view';
-  el.style.setProperty('--player', PLAYER_COLORS[index]);
+  el.style.setProperty('--player', HEROES[index].color);
   el.innerHTML = '<div class="tag"><b></b><span class="hearts"></span></div><p class="lost" hidden>Controller lost. Turn it on and press A.</p><pre hidden></pre>';
-  el.querySelector('b').textContent = `P${index + 1}`;
+  el.querySelector('b').textContent = `P${index + 1} ${HEROES[index].name}`;
   el.querySelector('pre').hidden = !debug;
   hudRoot.append(el);
   return { el, hearts: el.querySelector('.hearts'), lost: el.querySelector('.lost'), pre: el.querySelector('pre') };
@@ -44,9 +44,11 @@ function join(device, inputs) {
   const index = players.length;
   const fighter = createFighter('player', PLAYER_SPAWNS[index]);
   world.fighters.push(fighter);
-  views.push(createFighterView(fighter, PLAYER_COLORS[index], scene));
+  views.push(createFighterView(fighter, index, scene));
   players.push({ device, fighter, chase: createChaseCamera(fighter), hud: createHud(index) });
   title.hidden = true;
+  lineup.forEach((view) => view.remove());
+  lineup = [];
   layout();
   keepScreenAwake();
 }
@@ -65,9 +67,33 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && players.length) keepScreenAwake();
 });
 
+// Lowers the sharpness (and thins the grass) step by step when the device can't keep up, and raises it again when it can.
+const SHARPNESS = [0.6, 0.75, 0.9, 1.1, 1.35, 1.7];
+let sharpness = 4;
+let slowest = SHARPNESS.length - 1; // never go back to a level that was too slow
+let frames = 0;
+let frameTime = 0;
+let settle = 30; // ignore the stutter while loading or joining
+function adaptSharpness(dt) {
+  if (settle > 0) { settle--; return; }
+  frameTime += dt;
+  if (++frames < 60) return;
+  const average = frameTime / frames;
+  frames = frameTime = 0;
+  if (average > 1 / 48 && sharpness > 0) {
+    slowest = --sharpness;
+    layout();
+  } else if (average < 1 / 57 && sharpness < slowest) {
+    sharpness++;
+    layout();
+  }
+}
+
 let rects = [];
 function layout() {
-  renderer.setPixelRatio(Math.min(devicePixelRatio, players.length > 2 ? 1.25 : 1.75));
+  settle = 30;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, SHARPNESS[sharpness]));
+  environment.setGrass((players.length > 2 ? 0.5 : 1) * (sharpness < 2 ? 0.5 : 1));
   renderer.setSize(innerWidth, innerHeight, false);
   rects = splitScreen(players.length, innerWidth, innerHeight);
   players.forEach(({ hud }, i) => {
@@ -78,7 +104,7 @@ function layout() {
 }
 addEventListener('resize', layout);
 
-function update(dt) {
+function update(dt, seconds) {
   const inputs = pollInputs();
   const used = new Set(players.map((p) => p.device));
   const joinedNow = new Set();
@@ -102,12 +128,21 @@ function update(dt) {
     if (i === 0) for (const [f, s] of byFighter) byFighter.set(f, { ...s, jump: false, attack: false });
   }
 
-  views.forEach((v) => v.update(dt));
+  for (const event of world.events) {
+    effects.play(event);
+    if (event.type === 'slam') players.forEach((p) => p.chase.bump(event.x, event.z));
+  }
+  world.events.length = 0;
+
+  views.forEach((v) => v.update(dt, seconds));
+  lineup.forEach((v) => v.update(dt, seconds));
+  effects.update(dt);
+  environment.update(seconds);
   for (const p of players) updateHud(p, inputs.get(p.device));
 }
 
 function updateHud({ fighter: f, hud }, input) {
-  const hearts = '♥'.repeat(Math.max(0, f.hearts)).padEnd(TUNING.maxHearts, '♡');
+  const hearts = '♥'.repeat(Math.max(0, f.hearts)).padEnd(f.stats.hearts, '♡');
   if (hud.hearts.textContent !== hearts) hud.hearts.textContent = hearts;
   hud.lost.hidden = Boolean(input);
   if (!debug) return;
@@ -119,6 +154,7 @@ function updateHud({ fighter: f, hud }, input) {
     `pos ${n(f.x)} ${n(f.y)} ${n(f.z)}`,
     `yaw ${n(f.yaw)}`,
     `state ${state}`,
+    `sharpness ${renderer.getPixelRatio().toFixed(2)}`,
   ].join('\n');
 }
 
@@ -130,10 +166,12 @@ function draw(dt, time) {
       players[i].chase.update(dt, r.w / r.h);
       camera = players[i].chase.camera;
     } else {
-      const a = time * 0.0001;
-      camera.position.set(Math.sin(a) * 27, 14, Math.cos(a) * 27);
-      camera.lookAt(0, 0, 0);
-      camera.aspect = r.w / r.h;
+      const sway = Math.sin(time * 0.0003) * 0.5;
+      const aspect = r.w / r.h;
+      const back = Math.max(8.2, 13 / aspect); // keeps all four heroes in view
+      camera.position.set(sway, 1.9, 9 + back);
+      camera.lookAt(0, 1.05, 9);
+      camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
     // WebGL measures from the bottom left.
@@ -156,8 +194,9 @@ let last = performance.now();
 renderer.setAnimationLoop((time) => {
   const dt = Math.min(0.1, Math.max(0.001, (time - last) / 1000));
   last = time;
-  update(dt);
+  update(dt, time / 1000);
   draw(dt, time);
+  adaptSharpness(dt);
 });
 layout();
 

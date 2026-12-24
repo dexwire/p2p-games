@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFighter, step, TUNING, ARENA_HALF } from '../src/sim.js';
+import { createFighter, step, STATS, ARENA_HALF } from '../src/sim.js';
 import { splitScreen } from '../src/layout.js';
 
 const idle = { x: 0, y: 0, jump: false, attack: false, block: false };
@@ -9,7 +9,7 @@ const player = (x, z, yaw = 0) => createFighter('player', { x, z, yaw });
 function run(fighters, inputs, seconds) {
   const map = new Map(fighters.map((f, i) => [f, { ...idle, ...inputs[i] }]));
   for (let t = 0; t < Math.round(seconds * 60); t++) {
-    step({ fighters }, map, 1 / 60);
+    step({ fighters, events: [] }, map, 1 / 60);
     for (const [f, s] of map) map.set(f, { ...s, jump: false, attack: false });
   }
 }
@@ -55,49 +55,65 @@ test('the fence keeps players in', () => {
   assert.ok(p.z < ARENA_HALF);
 });
 
-test('attack takes one heart per swing and pushes the target away', () => {
-  const [a, b] = [player(5, 13), player(5, 11.5)];
-  run([a, b], [{ attack: true }], 0.5);
-  assert.equal(b.hearts, TUNING.maxHearts - 1);
-  assert.ok(b.z < 10.5);
+const rock = (x, z, yaw = 0) => createFighter('rock', { x, z, yaw });
+// Long enough for one slam, too short for a second.
+const ONE_SLAM = 1.6;
+
+test('attack takes one heart from a rock monster per swing', () => {
+  const [p, r] = [player(5, 13), rock(5, 11)];
+  run([p, r], [{ attack: true }], 0.4);
+  assert.equal(r.hearts, STATS.rock.hearts - 1);
 });
 
 test('attack misses what is behind', () => {
-  const [a, b] = [player(5, 11.5), player(5, 13)];
-  run([a, b], [{ attack: true }], 0.5);
-  assert.equal(b.hearts, TUNING.maxHearts);
+  const [p, r] = [player(5, 11), rock(5, 13)];
+  run([p, r], [{ attack: true }], 0.4);
+  assert.equal(r.hearts, STATS.rock.hearts);
 });
 
-test('block stops hits from the front, not from behind', () => {
-  const a = player(5, 13);
-  const front = player(5, 11.5, Math.PI);
-  run([a, front], [{ attack: true }, { block: true }], 0.5);
-  assert.equal(front.hearts, TUNING.maxHearts);
-  assert.ok(a.z > 13.5);
-
-  const c = player(5, 13);
-  const back = player(5, 11.5, 0);
-  run([c, back], [{ attack: true }, { block: true }], 0.5);
-  assert.equal(back.hearts, TUNING.maxHearts - 1);
-});
-
-test('losing every heart knocks a player down, then they come back', () => {
+test('players cannot hurt each other', () => {
   const [a, b] = [player(5, 13), player(5, 11.5)];
-  b.hearts = 1;
   run([a, b], [{ attack: true }], 0.5);
-  assert.ok(b.down > 0);
-  run([a, b], [{}], 1.5);
-  assert.equal(b.hearts, TUNING.maxHearts);
-  assert.equal(b.z, 11.5);
+  assert.equal(b.hearts, STATS.player.hearts);
 });
 
-test('the bonker hits a player who stands close, and block stops it', () => {
+test('a slam costs a heart; blocking it saves the heart and dazes the monster', () => {
   for (const block of [false, true]) {
-    const bonker = createFighter('bonker', { x: 5, z: 11, yaw: Math.PI });
-    const p = player(5, 13);
-    run([bonker, p], [{}, { block }], 2.6);
-    assert.equal(p.hearts, TUNING.maxHearts - (block ? 0 : 1));
+    const [r, p] = [rock(5, 11, Math.PI), player(5, 13)];
+    run([r, p], [{}, { block }], 1.0);
+    assert.equal(p.hearts, STATS.player.hearts - (block ? 0 : 1));
+    assert.equal(r.stun > 0, block);
   }
+});
+
+test('blocking does not help against a slam from behind', () => {
+  const [r, p] = [rock(5, 11, Math.PI), player(5, 13, Math.PI)];
+  run([r, p], [{}, { block: true }], ONE_SLAM);
+  assert.equal(p.hearts, STATS.player.hearts - 1);
+});
+
+test('rock monsters come after a player nearby, and go home when nobody is near', () => {
+  const [r, p] = [rock(5, 6, Math.PI), player(5, 13)];
+  run([r, p], [{}], 1);
+  assert.ok(r.z > 7.5);
+  run([r], [{}], 5);
+  assert.ok(Math.hypot(r.x - 5, r.z - 6) < 0.8);
+});
+
+test('anyone who loses every heart goes down, then comes back', () => {
+  const [r, p] = [rock(5, 11, Math.PI), player(5, 13)];
+  p.hearts = 1;
+  run([r, p], [{}], 1.2);
+  assert.ok(p.down > 0);
+  run([p], [{}], STATS.player.downTime);
+  assert.equal(p.hearts, STATS.player.hearts);
+
+  const [hero, weak] = [player(5, 13), rock(5, 11)];
+  weak.hearts = 1;
+  run([hero, weak], [{ attack: true }], 0.3);
+  assert.ok(weak.down > 0);
+  run([weak], [{}], STATS.rock.downTime);
+  assert.equal(weak.hearts, STATS.rock.hearts);
 });
 
 test('screen splits side by side when wide, stacked when tall, quarters for 3 and 4', () => {

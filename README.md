@@ -1,6 +1,10 @@
 # Bonk Buddies
 
-A simple third-person splitscreen game for kids, for 1 to 4 players on one screen. This is the basic test setup: one arena, two practice dummies and one "bonker" that swings back so blocking can be tried.
+A simple third-person splitscreen game for kids, for 1 to 4 players on one screen. This is still a test setup: one forest clearing and three rock monsters to fight together.
+
+Player 1 is the kobold, 2 the owlin, 3 the goblin and 4 the gnome. They differ only in looks. Players can't hurt each other.
+
+Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Blocking the slam from the front dazes them. After five hits they fall into a heap, and a few seconds later they pull themselves back together.
 
 | Control | Controller | Keyboard 1 | Keyboard 2 |
 | --- | --- | --- | --- |
@@ -16,11 +20,16 @@ Pushing the stick sideways turns the character and the camera. Pulling it down w
 
 There is no build step. `npm start`, then open http://localhost:8080. Add `?debug` to the address to see each player's stick, position and state. `npm test` runs the rule tests.
 
+The game lowers its sharpness by itself when a device can't keep up.
+
 ## Where things are
 
-- `src/sim.js`: the rules. Speeds, jump height and hearts are in `TUNING` at the top.
+- `src/sim.js`: the rules. Speeds and jump height are in `TUNING`; hearts, reach and timing for heroes and monsters are in `STATS`.
 - `src/input.js`: controllers and keyboard.
-- `src/scene.js`: the arena, characters and cameras.
+- `src/heroes.js`, `src/rockmonster.js`: the character models and how they move.
+- `src/environment.js`, `src/effects.js`: the clearing, light, grass, dust and sparks.
+- `src/kit.js`: the shapes that all models are built from. There are no model or image files.
+- `src/scene.js`: puts the drawn world together, plus the cameras.
 - `src/main.js`: joining, splitscreen and the game loop.
 - `sw.js`: offline play. Add new files to its list.
 - `vendor/`: three.js 0.188.0, unmodified.
