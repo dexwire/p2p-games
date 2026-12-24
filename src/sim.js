@@ -56,14 +56,15 @@ export const SHOTS = {
 // The third is the finisher: slower, stronger, and different for everyone.
 // hurts: hearts taken. lunge: push forward. push: how hard the target is thrown. 
 // shot: what flies out instead, and hurts counts for each. fan: directions they leave in, in radians to the side.
-const swipe = { windup: 0.1, active: 0.14, recover: 0.14, reach: 1.7, arc: 0.2, hurts: 1, lunge: 4, push: 1 };
+const swipe = { windup: 0.12, active: 0.16, recover: 0.14, reach: 1.7, arc: 0.2, hurts: 1, lunge: 4, push: 1 };
+const heavy = { ...swipe, windup: 0.16, active: 0.2, recover: 0.14, reach: 1.9 };
 const sling = { shot: 'stone', windup: 0.14, active: 0.1, recover: 0.12, hurts: 1, lunge: 0, fan: [0] };
 const cast = { shot: 'magic', windup: 0.14, active: 0.12, recover: 0.16, hurts: 1, lunge: 0, fan: [0.5] };
 export const COMBOS = [
   // Blinx spins and hits everything around him.
   [swipe, swipe, { ...swipe, windup: 0.12, active: 0.3, recover: 0.28, reach: 2.1, arc: -1, hurts: 2, lunge: 6, push: 2 }],
   // Sledge brings the hammer down with a burst of lightning.
-  [{ ...swipe, windup: 0.13, reach: 1.9 }, { ...swipe, windup: 0.13, reach: 1.9 }, { ...swipe, windup: 0.3, recover: 0.4, reach: 2.7, arc: -0.2, hurts: 3, lunge: 5, push: 3 }],
+  [heavy, heavy, { ...swipe, windup: 0.3, recover: 0.4, reach: 2.7, arc: -0.2, hurts: 3, lunge: 5, push: 3 }],
   // Rang's slingshot. The third pull is longer and sends three stones.
   [sling, sling, { ...sling, windup: 0.26, recover: 0.24, fan: [-0.35, 0, 0.35] }],
   // Muddletop's magic balls. The third time, four of them swirl out.
@@ -73,7 +74,7 @@ const COMBO_PAUSE = 0.4; // seconds after a swing in which the next press still 
 
 const STEP_UP = 0.3;
 const BUFFER = 0.12; // a press slightly too early still counts
-const ATTACK_BUFFER = 0.35; // longer, so tapping quickly runs through the combo
+const ATTACK_BUFFER = 0.42; // longer, so tapping quickly runs through the combo
 const COYOTE = 0.1; // a jump slightly after leaving a ledge still counts
 
 const STEEPEST = 1.25; // rise over run that can still be walked up

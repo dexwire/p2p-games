@@ -158,6 +158,8 @@ function blinx({ color }) {
 
 // ---------------------------------------------------------------- Sledge the owlin
 
+const WRIST = [0.32, 0.11, 0];
+
 function sledge({ color }) {
   const BROWN = '#6d4a31', LIGHT = '#a67c52', DARK = '#3c2820', COPPER = '#a8623a', SLATE = '#56606c', WHITE = '#d3d6d6';
   const browns = [BROWN, '#7d5638', '#5c3e2b'];
@@ -210,12 +212,16 @@ function sledge({ color }) {
   eyes(head, { x: 0.128, y: 0.01, z: -0.245, size: 0.078, white: '#3a1d5c', iris: '#c04dff', pupil: [0.34, 0.36], lid: DARK, lidOpen: 0.3, lidTilt: 0.38, turn: 0.28, glowing: true });
 
   // One wing, spread along +X: slate flight feathers under copper and brown covers.
-  const wing = new Kit().add(limb([[0, 0, 0], [0.3, 0.12, 0], [0.62, 0.08, 0]], [0.07, 0.06, 0.02], 10), BROWN, { top: LIGHT });
+  // It is in two parts, so that it can bend at the wrist.
+  const wing = new Kit().add(limb([[0, 0, 0], [0.17, 0.08, 0], [WRIST[0] + 0.02, WRIST[1], 0]], [0.07, 0.065, 0.05], 10), BROWN, { top: LIGHT });
+  const wingTip = new Kit().add(limb([[-0.02, 0, 0], [0.12, 0.0, 0], [0.3, -0.03, 0]], [0.05, 0.045, 0.015], 10), BROWN, { top: LIGHT });
   for (const [count, length, z, tones, tip] of [[11, 0.68, 0.03, [SLATE, '#454d58', DARK], '#8d6642'], [10, 0.44, 0.0, [DARK, BROWN], COPPER], [9, 0.27, -0.03, [COPPER, BROWN], LIGHT], [8, 0.15, -0.055, [LIGHT, '#8d6642'], '#d3aa7c']]) {
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
       const l = length * (0.75 + t * 0.4);
-      wing.add(flatPlume, tones[i % tones.length], { at: [t * 0.6, 0.06 + Math.sin(t * 2.6) * 0.06, z], rot: [0, 0, t * 1.25], scale: [0.13, l, 0.15], finish: 'cloth', top: tip });
+      const x = t * 0.6, y = 0.06 + Math.sin(t * 2.6) * 0.06;
+      const outer = x > WRIST[0];
+      (outer ? wingTip : wing).add(flatPlume, tones[i % tones.length], { at: outer ? [x - WRIST[0], y - WRIST[1], z] : [x, y, z], rot: [0, 0, t * 1.25], scale: [0.13, l, 0.15], finish: 'cloth', top: tip });
     }
   }
 
@@ -249,7 +255,7 @@ function sledge({ color }) {
     .add(cone(0.05, 0.14, 6), BRONZE, { at: [0, 0, -0.98], rot: [-Math.PI / 2, 0, 0], finish: 'metal' })
     .add(new THREE.OctahedronGeometry(1), color, { at: [0.105, 0, -0.82], scale: [0.02, 0.055, 0.04], finish: 'glow', mirror: true });
 
-  return { size: 1.1, torso, head, headAt: [0, 1.46, -0.03], leg, legAt: [0.15, 0.48, 0], arm, armAt: [0.39, 1.08, -0.01], weapon, wing, wingAt: [0.15, 1.1, 0.24], hold: WARHAMMER, lightning: [0, 0, -0.82] };
+  return { size: 1.1, torso, head, headAt: [0, 1.46, -0.03], leg, legAt: [0.15, 0.48, 0], arm, armAt: [0.39, 1.08, -0.01], weapon, wing, wingTip, wingAt: [0.15, 1.1, 0.24], hold: WARHAMMER, lightning: [0, 0, -0.82] };
 }
 
 // ---------------------------------------------------------------- Rang the goblin
@@ -258,14 +264,14 @@ function sledge({ color }) {
 const FORK = { x: 0.15, z: -0.36 };
 
 function rang({ color }) {
-  const SKIN = '#86ad7c', LIGHT = '#b9d3a0', DARK = '#5f8660', PINK = '#d98f7c', COAT = '#6b5a4a', COAT_LIGHT = '#94806a', SHIRT = '#6a4048', HAIR = '#d9c545';
-  const rags = [COAT, '#5a5350', '#7a6652'];
+  const SKIN = '#93bd7f', LIGHT = '#bddb9c', PINK = '#e8a08c', BLUSH = '#dba27c', COAT = '#7a5238', COAT_LIGHT = '#b0835a', SHIRT = '#d9c7a0', HAIR = '#dcc94c';
+  const rags = [COAT, '#6e4931', '#865d40'];
   const torso = new Kit()
-    .add(ball(), SHIRT, { at: [0, 0.76, -0.01], scale: [0.235, 0.29, 0.215], top: '#8a5a55' })
+    .add(ball(), SHIRT, { at: [0, 0.76, -0.01], scale: [0.235, 0.29, 0.215], top: '#efe2c4' })
     .add(limb([[0, 0.96, 0.01], [0, 1.06, 0]], [0.12, 0.1]), SKIN)
     // Open coat, hanging in rags
     .add(shell(1.05, 0.45, 2.4), COAT, { at: [0, 0.8, 0.0], scale: [0.29, 0.29, 0.255], finish: 'cloth', top: COAT_LIGHT });
-  plumage(torso, [{ y: 0.7, rx: 0.275, rz: 0.245, count: 13, length: 0.43, width: 0.18, flare: 0.17 }, { y: 0.74, rx: 0.285, rz: 0.25, count: 13, length: 0.3, width: 0.18, flare: 0.2 }], rags, { from: 0.5, to: Math.PI * 2 - 0.5, top: COAT_LIGHT, geometry: flatPlume, ragged: 0.4, seed: 21 });
+  plumage(torso, [{ y: 0.7, rx: 0.275, rz: 0.245, count: 13, length: 0.43, width: 0.18, flare: 0.17 }, { y: 0.74, rx: 0.285, rz: 0.25, count: 13, length: 0.3, width: 0.18, flare: 0.2 }], rags, { from: 0.5, to: Math.PI * 2 - 0.5, top: COAT_LIGHT, geometry: flatPlume, ragged: 0.12, seed: 21 });
   // Lapels, and a hood lying on the shoulders
   torso.add(flatPlume, COAT_LIGHT, { at: [0.12, 1.04, -0.2], rot: [0.12, -0.35, -0.12], scale: [0.16, 0.36, 0.2], finish: 'cloth', mirror: true });
   torso.add(ring(0.17, 0.07), COAT_LIGHT, { at: [0, 1.04, 0.0], rot: [Math.PI / 2 + 0.12, 0, 0], scale: [1.2, 1.05, 0.9] });
@@ -283,43 +289,53 @@ function rang({ color }) {
   torso.add(ball(12, 8), '#c8432f', { at: [0, 0.57, -0.25], scale: [0.04, 0.04, 0.02], finish: 'gloss' });
   torso.add(ball(18, 12), '#4a3030', { at: [0, 0.5, 0], scale: [0.225, 0.13, 0.205] });
 
+  // A round, young face that narrows to the chin
   const head = new Kit()
-    .add(ball(30, 22), SKIN, { scale: [0.325, 0.28, 0.285], top: LIGHT })
-    .add(ball(20, 12), LIGHT, { at: [0, -0.12, -0.1], scale: [0.21, 0.13, 0.17] })
-    .add(ball(16, 10), '#c7a58f', { at: [0.19, -0.065, -0.17], scale: [0.085, 0.07, 0.07], mirror: true })
+    .add(ball(32, 24), SKIN, { at: [0, 0.03, 0], scale: [0.325, 0.29, 0.295], top: LIGHT })
+    .add(ball(24, 16), SKIN, { at: [0, -0.115, -0.07], scale: [0.2, 0.14, 0.19] })
+    .add(ball(16, 10), BLUSH, { at: [0.178, -0.082, -0.196], rot: [0.1, -0.72, 0], scale: [0.058, 0.04, 0.02], mirror: true })
     // Big cupped ears
-    .add(limb([[0.24, -0.01, 0.02], [0.4, 0.05, 0.04], [0.57, 0.12, 0.07], [0.74, 0.11, 0.12]], [0.07, 0.14, 0.085, 0.005], 14), SKIN, { scale: [1, 1, 0.55], top: LIGHT, mirror: true })
-    .add(limb([[0.3, 0.0, -0.08], [0.42, 0.045, -0.085], [0.56, 0.105, -0.03], [0.67, 0.11, 0.05]], [0.03, 0.095, 0.055, 0.005], 12), PINK, { scale: [1, 1, 0.55], mirror: true })
-    .add(ring(0.04, 0.011), BRASS, { at: [-0.5, 0.01, 0.03], finish: 'metal' })
-    // Small upturned nose
-    .add(ball(14, 10), PINK, { at: [0, -0.015, -0.295], scale: [0.06, 0.045, 0.055] })
-    .add(ball(10, 8), PINK, { at: [0.045, -0.03, -0.275], scale: [0.035, 0.028, 0.035], mirror: true })
-    // Wide smile with one small tooth
-    .add(limb([[-0.15, -0.085, -0.225], [-0.08, -0.125, -0.268], [0.03, -0.132, -0.278], [0.16, -0.07, -0.222]], [0.005, 0.012, 0.012, 0.005], 6), '#3a201e')
-    .add(cone(0.015, 0.04, 6), BONE, { at: [0.075, -0.107, -0.272] })
-    // Brow
-    .add(limb([[0.045, 0.1, -0.272], [0.13, 0.135, -0.25], [0.22, 0.1, -0.2]], [0.02, 0.028, 0.012], 8), SKIN, { top: LIGHT, mirror: true });
-  // Spiky hair
+    .add(limb([[0.24, 0.0, 0.02], [0.4, 0.06, 0.04], [0.57, 0.15, 0.07], [0.76, 0.2, 0.12]], [0.07, 0.13, 0.09, 0.005], 16), SKIN, { scale: [1, 1, 0.5], top: LIGHT, mirror: true })
+    .add(limb([[0.31, 0.015, -0.055], [0.42, 0.06, -0.075], [0.56, 0.14, -0.03], [0.68, 0.175, 0.05]], [0.03, 0.09, 0.058, 0.005], 14), PINK, { scale: [1, 1, 0.5], mirror: true })
+    .add(ring(0.036, 0.011), BRASS, { at: [-0.5, 0.03, 0.03], finish: 'metal' })
+    // Button nose
+    .add(ball(16, 12), '#d99a80', { at: [0, -0.045, -0.292], scale: [0.042, 0.034, 0.038], top: '#eab49a' })
+    // A wide smile that curls up at the ends, with one small tooth
+    .add(limb([[-0.135, -0.105, -0.232], [-0.075, -0.148, -0.258], [0, -0.162, -0.266], [0.075, -0.148, -0.258], [0.135, -0.105, -0.232]], [0.006, 0.011, 0.013, 0.011, 0.006], 8), '#5a2f2b')
+    .add(cone(0.013, 0.03, 8), '#fff8e6', { at: [0.05, -0.146, -0.268] });
+  // A soft mop of hair: a cap underneath, with tousled locks that sweep to one side
+  head.add(ball(24, 16), '#c2ad3c', { at: [0, 0.075, 0.045], scale: [0.322, 0.28, 0.272], top: HAIR });
   const rand = random(33);
-  for (let i = 0; i < 90; i++) {
-    const u = i / 90;
+  for (let i = 0; i < 120; i++) {
+    const u = i / 105;
     const a = i * 2.39996;
-    const up = 1 - u * 0.72;
-    const side = Math.sqrt(1 - up * up);
+    const up = 1 - u * 1.05;
+    const side = Math.sqrt(Math.max(0, 1 - up * up));
     const n = [Math.sin(a) * side, up, Math.cos(a) * side];
-    if (n[2] < -0.42 || (up < 0.42 && n[2] < 0.25)) continue;
-    const l = 0.13 + rand() * 0.1;
-    const lean = [n[0] * 0.8 + (rand() - 0.5) * 0.4, n[1] + 0.45, n[2] + 0.1 + (rand() - 0.5) * 0.4];
-    head.add(cone(0.042, l, 5), '#a8912c', { at: [n[0] * 0.32 + lean[0] * l * 0.2, n[1] * 0.275 + lean[1] * l * 0.25, n[2] * 0.28 + lean[2] * l * 0.2], rot: pointing(...lean), top: rand() > 0.4 ? '#f0e27a' : HAIR });
+    if (n[2] < -0.62 || (up < 0.42 && n[2] < 0.15)) continue;
+    const l = (0.12 + rand() * 0.05) * (0.8 + Math.max(0, up) * 0.6);
+    const root = [n[0] * 0.31, 0.075 + n[1] * 0.265, 0.03 + n[2] * 0.265];
+    // Out from the head, then over to the side and down.
+    const point = (t, lift) => [root[0] + (n[0] * 0.75 + 0.5 * t) * l * t, root[1] + (n[1] * 0.8 + lift) * l * t, root[2] + (n[2] * 0.8 - 0.25 * t) * l * t];
+    head.add(limb([root, point(0.6, 0.5), point(1.25, -0.05 + rand() * 0.35)], [0.05, 0.04, 0.003], 7), [HAIR, '#cdb840', '#e6d65e'][Math.floor(rand() * 3)], { top: '#f6ec98' });
   }
-  eyes(head, { x: 0.125, y: 0.03, z: -0.215, size: 0.075, white: '#f4efdf', iris: '#8a5a1e', pupil: [0.36, 0.38], lid: SKIN, lidOpen: 0.42, lidTilt: -0.05, turn: 0.3 });
+  // The fringe falls over his forehead.
+  for (let i = 0; i < 9; i++) {
+    const x = -0.2 + i * 0.047;
+    const z = -Math.sqrt(0.29 ** 2 - x * x * 0.75);
+    const l = 0.1 + (i % 3) * 0.025;
+    head.add(limb([[x - 0.03, 0.31 - x * x * 1.6, z * 0.62], [x + 0.005, 0.285 - x * x * 1.6, z * 0.9], [x + 0.05, 0.27 - l - x * x, z * 0.99 - 0.005]], [0.05, 0.046, 0.003], 8), i % 2 ? HAIR : '#e6d65e', { top: '#f6ec98' });
+  }
+  // Raised, friendly eyebrows
+  head.add(limb([[0.075, 0.168, -0.262], [0.13, 0.19, -0.243], [0.19, 0.17, -0.212]], [0.008, 0.015, 0.006], 8), '#b9a336', { mirror: true });
+  eyes(head, { x: 0.12, y: 0.035, z: -0.21, size: 0.096, white: '#fbf8ee', iris: '#b8741c', pupil: [0.5, 0.54], turn: 0.27 });
 
   const leg = new Kit()
     .add(limb([[0, 0.02, 0], [0.02, -0.14, -0.02], [0, -0.3, 0]], [0.13, 0.12, 0.095]), '#4a3030', { top: '#5e4040' })
     .add(ring(0.085, 0.032), '#3b2626', { at: [0, -0.3, 0], rot: [Math.PI / 2, 0, 0] })
     .add(limb([[0, -0.3, 0], [0, -0.4, 0]], [0.06, 0.06]), SKIN)
-    .add(ball(16, 10), SKIN, { at: [0, -0.41, -0.08], scale: [0.11, 0.065, 0.19], top: LIGHT });
-  for (const [x, s] of [[-0.075, 0.034], [-0.03, 0.038], [0.02, 0.04], [0.07, 0.046]]) leg.add(ball(10, 6), LIGHT, { at: [x, -0.43, -0.25], scale: [s, s * 0.9, s * 1.2] });
+    .add(ball(16, 10), SKIN, { at: [0, -0.41, -0.06], scale: [0.095, 0.062, 0.16], top: LIGHT });
+  for (const [x, s] of [[-0.055, 0.036], [0, 0.04], [0.055, 0.044]]) leg.add(ball(12, 8), SKIN, { at: [x, -0.432, -0.2], scale: [s, s * 0.9, s * 1.2] });
 
   const arm = new Kit()
     .add(limb([[0, 0.02, 0], [0.04, -0.14, 0.02], [0, -0.28, 0]], [0.09, 0.1, 0.105]), COAT, { top: COAT_LIGHT })
@@ -466,6 +482,8 @@ const WARHAMMER = {
   idle: { x: 0.33, y: 0.84, z: -0.34, pitch: 2.05, yaw: -0.45, left: 0.24 },
   swings: [...swipes(0.84, 0.5, 0.24), { windup: { x: 0.08, y: 1.5, z: -0.05, pitch: 2.6, yaw: 0, left: 0.24 }, strike: { x: 0.02, y: 0.66, z: -0.6, pitch: -0.45, yaw: 0, left: 0.24 }, twist: 0 }],
   block: { x: 0.36, y: 0.8, z: -0.48, pitch: 0.42, yaw: 1.35, left: -0.6 },
+  // Hangs under him, out of the way of the wings
+  fly: { x: 0.1, y: 0.92, z: -0.42, pitch: -1.25, yaw: 0.05, left: 0.24 },
 };
 // Held upright in front, while the left hand pulls the pouch back.
 const drawn = { x: 0.1, y: 0.86, z: -0.52, pitch: 1.5, yaw: 0 };
@@ -481,7 +499,9 @@ const STAFF = {
   block: { x: 0.3, y: 1.12, z: -0.3, pitch: 1.5, yaw: 0 },
 };
 
+const mix = (a, b, t) => a + (b - a) * t;
 const ease = (from, to, dt, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));
+const smooth = (t) => { const x = Math.min(1, Math.max(0, t)); return x * x * (3 - 2 * x); };
 const DOWN = new THREE.Vector3(0, -1, 0);
 const UP = new THREE.Vector3(0, 1, 0);
 const ARM_LENGTH = 0.39;
@@ -674,6 +694,7 @@ export function createHero(index) {
   // Flips turn around the middle of the body, not the feet.
   const middle = new THREE.Group();
   middle.position.y = 0.8;
+  middle.rotation.order = 'ZXY';
   middle.scale.setScalar(kits.size);
   middle.position.y *= kits.size;
   const body = new THREE.Group();
@@ -701,7 +722,19 @@ export function createHero(index) {
   weapon.rotation.order = 'YXZ';
   const map = kits.map && joint(kits.map, [0, 0, 0]);
   const tail = kits.tail && joint(kits.tail, kits.tailAt);
-  const wings = kits.wing && [joint(kits.wing, kits.wingAt), joint(kits.wing, kits.wingAt, body, true)];
+  // Each wing sits in a frame that is mirrored for the left side, so both take the same angles.
+  const wings = kits.wing && [1, -1].map((side) => {
+    const frame = new THREE.Group();
+    frame.position.set(kits.wingAt[0] * side, kits.wingAt[1], kits.wingAt[2]);
+    frame.scale.x = side;
+    const arm = kits.wing.build();
+    const tip = kits.wingTip.build();
+    tip.position.set(...WRIST);
+    arm.add(tip);
+    frame.add(arm);
+    body.add(frame);
+    return { arm, tip };
+  });
   const dome = kits.dome && createDome(kits.dome);
   if (dome) root.add(dome.mesh);
   const bolts = kits.lightning && createLightning();
@@ -727,7 +760,15 @@ export function createHero(index) {
   let air = 0;
   let flip = 0; // seconds left of the double-jump flip
   let airJumps = 1;
-  let glide = 0;
+  let fly = 0;
+  let level = 0; // 0 climbing, 1 gliding
+  let bank = 0;
+  let beat = 0; // where the wings are in their stroke
+  let lastYaw = null;
+  let lastAttack = -1;
+  let from = null; // where the weapon was when the swing began
+  let twist = 0;
+  let drive = 0; // weight behind a swing: back, then forward
   let dash = 0;
   const axis = new THREE.Vector3();
   const FLIP = 0.45;
@@ -761,46 +802,82 @@ export function createHero(index) {
         middle.quaternion.setFromAxisAngle(axis, Math.PI * 2 * (1 - f.dash / ROLL.time));
       }
       dash = ease(dash, f.dash > 0 && !rolling ? 1 : 0, dt, f.dash > 0 ? 40 : 9);
-      glide = ease(glide, f.gliding && f.vy < 3 ? 1 : 0, dt, 7);
+      if (wings) {
+        const swinging = f.attackTime >= 0;
+        fly = ease(fly, f.gliding ? 1 : 0, dt, f.gliding ? 11 : 9);
+        level = ease(level, smooth((9 - f.vy) / 10), dt, 6);
+        // Leans into turns.
+        const turning = lastYaw === null ? 0 : (f.yaw - lastYaw) / dt;
+        lastYaw = f.yaw;
+        bank = ease(bank, Math.max(-1, Math.min(1, turning / 2.8)) * 0.5 * fly, dt, 5);
+        // Lies flat in the air like a bird, and straightens up to swing the hammer.
+        middle.rotation.x = -fly * (0.55 + level * 0.6) * (1 - drive * drive * 0.5) * (swinging ? 0.6 : 1);
+        middle.rotation.z = bank;
+      }
 
       const tuck = (flip > 0 && !wings ? 0.9 : 0) + curl * 1.1;
-      legs[0].rotation.x = step * 0.8 * stride + air * 0.6 + tuck;
-      legs[1].rotation.x = -step * 0.8 * stride - air * 0.4 + tuck * (rolling ? 1 : 2);
-      for (const leg of legs) leg.rotation.x -= glide * 0.55 + dash * 0.7; // trailing behind
+      const spread = air * (1 - fly);
+      legs[0].rotation.x = step * 0.8 * stride + spread * 0.6 + tuck + drive * 0.3 * (1 - stride);
+      legs[1].rotation.x = -step * 0.8 * stride - spread * 0.4 + tuck * (rolling ? 1 : 2) - drive * 0.3 * (1 - stride);
+      for (const leg of legs) leg.rotation.x -= fly * (0.12 + Math.sin(beat) * 0.06) + dash * 0.7; // trailing behind
       const bob = Math.abs(Math.cos(walk)) * 0.05 * stride;
       body.rotation.z = step * 0.04 * stride;
       torso.scale.y = 1 + breathe * 0.012;
       head.position.y = kits.headAt[1] + breathe * 0.012 - guard * 0.05;
       head.rotation.y = Math.sin(time * 0.7 + index * 2) * 0.12 * (1 - stride);
       head.rotation.z = -step * 0.03 * stride;
+      if (wings) head.rotation.x = -middle.rotation.x * 0.8; // keeps looking ahead
 
       if (f.down > 0) {
         const t = Math.min(1, (f.stats.downTime - f.down) * 3.5);
         body.rotation.x = t * t * 1.5;
         body.position.set(0, -0.8 + t * 0.24, 0);
       } else {
-        const lean = f.stun > 0 ? 0.35 : (-f.speed / 7) * 0.16 - glide * 0.45 - dash * 0.6 - curl * 0.5;
+        const lean = f.stun > 0 ? 0.35 : (-f.speed / 7) * 0.16 * (1 - fly) - drive * 0.2 - dash * 0.6 - curl * 0.5;
         body.rotation.x = ease(body.rotation.x, lean, dt, 16);
         body.position.set(0, -0.8 + bob, 0);
       }
 
       // Weapon: carried, lifted, brought down, or held up to block.
-      let goal = f.blocking ? hold.block : dash > 0.4 ? hold.dash : hold.idle;
-      let rate = 16;
-      let twist = 0;
+      let goal = f.blocking ? hold.block : dash > 0.4 ? hold.dash : fly > 0.3 ? hold.fly : hold.idle;
       if (f.attackTime >= 0) {
-        const { windup, active } = swingOf(f);
+        // One flowing move: draw back, sweep through, and carry on a little past the end.
+        const { windup, active, recover } = swingOf(f);
         const swing = hold.swings[f.combo];
-        const t = (f.attackTime - windup) / active;
-        rate = t < 0 ? 38 : 26;
-        [goal, twist] = t < 0 ? [swing.windup, -(swing.twist ?? 0)] : [swing.strike, swing.twist ?? 0];
-        if (swing.spin && t >= 0 && t < 1) middle.rotation.y = Math.PI * 2 * t * (2 - t);
-        trail?.show(f.combo, t, dt);
+        const turned = swing.twist ?? 0;
+        if (f.attackTime < lastAttack || lastAttack < 0) from = { ...grip, twist, drive };
+        const back = f.attackTime / windup;
+        const through = (f.attackTime - windup) / active;
+        if (through < 0) {
+          const t = smooth(back);
+          for (const key in swing.windup) grip[key] = mix(from[key], swing.windup[key], t);
+          twist = mix(from.twist, -turned, t);
+          drive = mix(from.drive, -0.5, t);
+        } else {
+          const t = smooth(through ** 0.85);
+          const rest = Math.min(1, Math.max(0, (through - 1) * active / recover));
+          const past = 0.09 * rest * (2 - rest);
+          for (const key in swing.strike) {
+            const carry = key === 'yaw' || key === 'pitch' ? past : 0;
+            grip[key] = mix(swing.windup[key], swing.strike[key], t + carry);
+          }
+          twist = mix(-turned, turned, t + past);
+          drive = mix(-0.5, 1, t) * (1 - rest * 0.3);
+        }
+        if (swing.spin && through >= 0 && through < 1) middle.rotation.y = Math.PI * 2 * smooth(through);
+        trail?.show(f.combo, through < 0 || through >= 1 ? through : smooth(through ** 0.85), dt);
       } else {
+        // Settles back without a hurry, unless there is something else to do.
+        const rate = goal === hold.idle ? 8 : 16;
+        for (const key in goal) grip[key] = ease(grip[key], goal[key], dt, rate);
+        twist = ease(twist, 0, dt, 8);
+        drive = ease(drive, 0, dt, 8);
         trail?.show(f.combo, Infinity, dt);
       }
-      for (const key in goal) grip[key] = ease(grip[key], goal[key], dt, rate);
-      torso.rotation.y = ease(torso.rotation.y, twist, dt, rate);
+      lastAttack = f.attackTime;
+      // The whole body turns with the swing, the chest most of all.
+      body.rotation.y = twist * 0.55;
+      torso.rotation.y = twist * 0.45;
       const carried = goal === hold.idle ? 1 : 0;
       const kick = f.blockedFlash * 0.7;
       hand.set(grip.x, grip.y + breathe * 0.008 + bob * 0.5, grip.z + kick - step * 0.07 * stride * carried);
@@ -837,12 +914,21 @@ export function createHero(index) {
       reachFor(armL, other);
 
       if (tail) tail.rotation.set(air * 0.5, Math.sin(time * 1.8 + walk * 0.5) * (0.2 + stride * 0.15), 0);
-      wings?.forEach((wing, i) => {
-        // Folded down the back on the ground, spread and beating in the air.
-        const side = i ? -1 : 1;
-        const beat = (Math.sin(time * 24) * (0.35 + (flip > 0 ? 0.5 : 0)) * (1 - glide) + Math.sin(time * 3) * 0.08 * glide) * air;
-        wing.rotation.set(0.12 * (1 - air), side * (-0.55 + air * 0.4), side * (-0.92 - breathe * 0.02 + air * 1.35 + glide * 0.12 + beat));
-      });
+      if (wings) {
+        // Strong strokes while climbing, slow and shallow ones while gliding.
+        beat = fly < 0.05 ? 0 : beat + dt * mix(17, 3.2, level);
+        const depth = mix(0.85, 0.16, level);
+        const up = Math.cos(beat);
+        const falling = Math.sin(beat); // the tips trail behind the stroke
+        // A plain jump half opens them, for balance.
+        const hop = air * (1 - fly);
+        for (const { arm, tip } of wings) {
+          arm.rotation.set(0.12 * (1 - air), -0.55 + hop * 0.35 + fly * (0.38 - up * depth), -0.92 - breathe * 0.02 + hop * (0.75 + Math.sin(time * 9) * 0.12) + fly * 1.2);
+          tip.rotation.set(0, -fly * falling * depth * 0.75, hop * 0.15 + fly * (0.2 - Math.max(0, -falling) * depth * 0.7));
+          arm.scale.setScalar(1 + fly * 0.5 + hop * 0.15);
+        }
+        middle.position.y += fly * falling * depth * 0.1;
+      }
       if (streak) {
         streak.group.visible = dash > 0.03;
         streak.power.value = dash * 0.9;
