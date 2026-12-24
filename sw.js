@@ -1,0 +1,41 @@
+// Network first, so a new version shows up on the next load. The cache is only for playing offline.
+// Bump the number when FILES changes. The prefix keeps this apart from other sites on the same origin.
+const PREFIX = 'bonk-buddies-';
+const CACHE = `${PREFIX}1`;
+const FILES = [
+  './', './index.html', './style.css', './manifest.webmanifest',
+  './src/main.js', './src/sim.js', './src/input.js', './src/scene.js', './src/layout.js',
+  './vendor/three.module.js', './vendor/three.core.js',
+  './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
+];
+
+self.addEventListener('install', (event) => {
+  self.skipWaiting();
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))));
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) {
+      if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
+    }
+    await self.clients.claim();
+  })());
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    try {
+      const response = await fetch(request.url, { cache: 'no-cache' });
+      if (response.ok) event.waitUntil(cache.put(request, response.clone()));
+      return response;
+    } catch (error) {
+      const saved = await cache.match(request, { ignoreSearch: true });
+      if (saved) return saved;
+      throw error;
+    }
+  })());
+});

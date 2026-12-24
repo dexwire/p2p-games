@@ -1,0 +1,25 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9fdcff; color: #33384d; font: 700 18px/1.4 ui-rounded, "Nunito", "Trebuchet MS", system-ui, sans-serif; }
+#game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#hud { position: fixed; inset: 0; pointer-events: none; }
+
+.view { position: absolute; outline: 2px solid #fff; }
+.tag { position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 10px; padding: 4px 14px 4px 5px; border-radius: 99px; background: #fff; }
+.tag b { padding: 4px 11px; border-radius: 99px; background: var(--player); color: #20243a; }
+.hearts { color: #d62246; font-size: 26px; line-height: 1; letter-spacing: 2px; }
+.lost { position: absolute; top: 40%; left: 50%; width: max-content; max-width: 90%; margin: 0; padding: 12px 20px; transform: translateX(-50%); border-radius: 16px; background: #fff; text-align: center; }
+.view pre { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 8px 12px; border-radius: 8px; background: #20243acc; color: #fff; font: 13px/1.5 ui-monospace, monospace; }
+
+#title { position: fixed; top: 50%; left: 50%; width: min(520px, 92vw); max-height: 96vh; overflow: auto; padding: 24px 32px; transform: translate(-50%, -50%); border-radius: 28px; background: #fffffff0; text-align: center; }
+h1 { margin: 0; font-size: clamp(34px, 7vw, 56px); line-height: 1.1; }
+.join { margin: 12px 0 18px; font-size: 26px; }
+ul { display: grid; gap: 10px; width: max-content; max-width: 100%; margin: 0 auto; padding: 0; list-style: none; text-align: left; }
+kbd { display: inline-block; min-width: 34px; padding: 3px 10px; border-radius: 99px; background: #33384d; color: #fff; font: inherit; text-align: center; }
+kbd.a { background: #1d7d3f; }
+kbd.x { background: #1f66c1; }
+kbd.b { background: #c2263a; }
+.keys { margin: 18px 0 0; font-size: 14px; font-weight: 500; }
+
+#join-hint { position: fixed; bottom: 12px; left: 50%; margin: 0; padding: 4px 16px; transform: translateX(-50%); border-radius: 99px; background: #ffffffd9; font-size: 15px; pointer-events: none; }
+#fullscreen { position: fixed; top: 12px; right: 12px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #ffffffd9; color: inherit; font-size: 22px; cursor: pointer; }

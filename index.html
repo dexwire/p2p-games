@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Bonk Buddies</title>
+  <meta name="theme-color" content="#9fdcff">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./src/main.js"></script>
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="hud"></div>
+  <main id="title">
+    <h1>Bonk Buddies</h1>
+    <p class="join">Press <kbd class="a">A</kbd> to join</p>
+    <ul>
+      <li><kbd>Left stick</kbd> Move and turn</li>
+      <li><kbd class="a">A</kbd> Jump</li>
+      <li><kbd class="x">X</kbd> Attack</li>
+      <li><kbd class="b">B</kbd> Block (hold)</li>
+    </ul>
+    <p class="keys">No controller? Press Space (WASD, F attack, G block) or Enter (arrows, . attack, / block).</p>
+  </main>
+  <p id="join-hint" hidden>Press A to join</p>
+  <button id="fullscreen" type="button" aria-label="Toggle full screen">⛶</button>
+</body>
+</html>
