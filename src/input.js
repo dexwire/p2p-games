@@ -1,11 +1,11 @@
 // Reads gamepads (standard layout) and two keyboard stand-ins for testing.
 
-const BUTTON = { A: 0, B: 1, X: 2, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
+const BUTTON = { A: 0, B: 1, X: 2, Y: 3, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEADZONE = 0.22;
 
 const KEYBOARDS = {
-  'keys-1': { name: 'WASD', up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', attack: 'KeyF', block: 'KeyG' },
-  'keys-2': { name: 'Arrows', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', jump: 'Enter', attack: 'Period', block: 'Slash' },
+  'keys-1': { name: 'WASD', up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD', jump: 'Space', attack: 'KeyF', block: 'KeyG', swap: 'KeyE' },
+  'keys-2': { name: 'Arrows', up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', jump: 'Enter', attack: 'Period', block: 'Slash', swap: 'Comma' },
 };
 
 const GAME_KEYS = new Set(Object.values(KEYBOARDS).flatMap(({ name, ...keys }) => Object.values(keys)));
@@ -41,6 +41,7 @@ function readPad(pad) {
     jump: down(BUTTON.A),
     attack: down(BUTTON.X),
     block: down(BUTTON.B),
+    swap: down(BUTTON.Y),
   };
 }
 
@@ -53,12 +54,13 @@ function readKeyboard(k) {
     jump: down(k.jump),
     attack: down(k.attack),
     block: down(k.block),
+    swap: down(k.swap),
   };
 }
 
 let previous = new Map();
 
-/** Returns a Map of device id -> state. jump and attack are true only on the frame they are pressed. */
+/** Returns a Map of device id -> state. jump, attack and swap are true only on the frame they are pressed. */
 export function pollInputs() {
   const raw = new Map();
   for (const pad of navigator.getGamepads?.() ?? []) {
@@ -74,6 +76,7 @@ export function pollInputs() {
       ...now,
       jump: now.jump && !before?.jump,
       attack: now.attack && !before?.attack,
+      swap: now.swap && !before?.swap,
     });
   }
   previous = raw;

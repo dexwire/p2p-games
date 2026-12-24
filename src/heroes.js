@@ -1,7 +1,9 @@
 // The four player characters. Each one faces -Z with its feet at y = 0; +X is its right-hand side.
 // Every builder returns the kits for its moving parts, and createHero puts them on joints.
 import * as THREE from '../vendor/three.module.js';
-import { Kit, ball, box, cone, lathe, limb, plume, pointing, random, ring, rod, shell } from './kit.js';
+import { swingOf } from './sim.js';
+import { Kit, ball, box, cone, lathe, limb, plume, pointing, ring, rod, shell } from './kit.js';
+import { random } from './noise.js';
 
 export const HEROES = [
   { name: 'Blinx', color: '#f0693c', build: blinx }, // kobold
@@ -454,28 +456,30 @@ function muddletop({ color }) {
 // Where the right hand is, how the weapon points, and where the left hand goes.
 // pitch: 0 points forward, 1.57 straight up. yaw: positive points to the hero's left.
 // left: distance behind the right hand along the grip; negative is towards the head of the weapon.
+// swings: the three swings of the combo, each from windup to strike.
+const swipes = (y, reach, left) => [
+  // From the right to the left, then back again
+  { windup: { x: 0.32, y: y + 0.18, z: -0.18, pitch: 0.45, yaw: -1.75, left }, strike: { x: -0.08, y, z: -reach, pitch: -0.1, yaw: 1.35, left }, twist: 0.5 },
+  { windup: { x: -0.18, y: y + 0.12, z: -0.26, pitch: 0.4, yaw: 1.75, left }, strike: { x: 0.24, y, z: -reach, pitch: -0.05, yaw: -1.35, left }, twist: -0.5 },
+];
 const LONGSWORD = {
   idle: { x: 0.17, y: 0.68, z: -0.33, pitch: 1.05, yaw: -0.4, left: 0.2 },
-  windup: { x: 0.14, y: 1.3, z: -0.12, pitch: 2.35, yaw: -0.1, left: 0.2 },
-  strike: { x: 0.0, y: 0.78, z: -0.5, pitch: -0.3, yaw: 0.15, left: 0.2 },
+  swings: [...swipes(0.82, 0.48, 0.2), { windup: { x: 0.25, y: 0.95, z: -0.3, pitch: 0.2, yaw: -1.2, left: 0.2 }, strike: { x: 0.02, y: 0.85, z: -0.55, pitch: 0, yaw: 0.1, left: 0.2 }, spin: 1 }],
   block: { x: 0.4, y: 0.86, z: -0.42, pitch: 0.28, yaw: 1.42, left: -0.72 },
 };
 const WARHAMMER = {
   idle: { x: 0.33, y: 0.84, z: -0.34, pitch: 2.05, yaw: -0.45, left: 0.24 },
-  windup: { x: 0.16, y: 1.45, z: -0.1, pitch: 2.5, yaw: 0, left: 0.24 },
-  strike: { x: 0.02, y: 0.72, z: -0.55, pitch: -0.35, yaw: 0.05, left: 0.24 },
+  swings: [...swipes(0.84, 0.5, 0.24), { windup: { x: 0.08, y: 1.5, z: -0.05, pitch: 2.6, yaw: 0, left: 0.24 }, strike: { x: 0.02, y: 0.66, z: -0.6, pitch: -0.45, yaw: 0, left: 0.24 }, twist: 0 }],
   block: { x: 0.36, y: 0.8, z: -0.48, pitch: 0.42, yaw: 1.35, left: -0.6 },
 };
 const CLUB = {
   idle: { x: 0.44, y: 0.63, z: -0.2, pitch: 0.75, yaw: -0.3 },
-  windup: { x: 0.36, y: 1.3, z: 0.02, pitch: 2.3, yaw: 0 },
-  strike: { x: 0.12, y: 0.76, z: -0.44, pitch: -0.3, yaw: 0.3 },
+  swings: [...swipes(0.8, 0.42), { windup: { x: 0.3, y: 1.42, z: 0.05, pitch: 2.6, yaw: 0 }, strike: { x: 0.1, y: 0.62, z: -0.5, pitch: -0.5, yaw: 0.1 }, twist: 0.35 }],
   block: { x: 0.46, y: 0.66, z: -0.12, pitch: 0.9, yaw: -0.3 },
 };
 const STAFF = {
   idle: { x: 0.44, y: 0.6, z: -0.22, pitch: 1.5, yaw: -0.2 },
-  windup: { x: 0.38, y: 1.12, z: 0.05, pitch: 2.2, yaw: 0 },
-  strike: { x: 0.16, y: 0.8, z: -0.42, pitch: 0.0, yaw: 0.12 },
+  swings: [...swipes(0.78, 0.42), { windup: { x: 0.3, y: 0.85, z: 0.12, pitch: 0.35, yaw: 0.1 }, strike: { x: 0.14, y: 0.85, z: -0.5, pitch: 0.02, yaw: 0.12 }, twist: 0.3 }],
   block: { x: 0.3, y: 1.12, z: -0.3, pitch: 1.5, yaw: 0 },
 };
 
@@ -550,6 +554,70 @@ function createLightning() {
   });
 }
 
+// The bright arc a weapon leaves behind. A swipe sweeps across, the finisher has its own shape.
+function createTrail(color, index) {
+  const group = new THREE.Group();
+  const uniforms = { uHead: { value: 0 }, uPower: { value: 0 }, uColor: { value: new THREE.Color(color) }, uFlip: { value: 0 } };
+  const material = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `attribute vec2 place; varying vec2 vPlace;
+      void main() { vPlace = place; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec2 vPlace; uniform float uHead, uPower, uFlip; uniform vec3 uColor;
+      void main() {
+        float along = mix(vPlace.x, 1.0 - vPlace.x, uFlip);
+        float behind = uHead - along; // how long ago the weapon passed here
+        float a = smoothstep(0.0, 0.05, behind) * smoothstep(0.75, 0.0, behind) * smoothstep(0.0, 0.35, vPlace.y) * smoothstep(1.0, 0.86, vPlace.y);
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), smoothstep(0.5, 0.95, vPlace.y) * 0.7), a * uPower);
+      }`,
+  });
+  // A band around the hero from angle `from` to `to`, where 0 is ahead and positive is to the left.
+  const band = (from, to, inner, outer) => {
+    const positions = [], place = [], cells = [];
+    const n = 36;
+    for (let i = 0; i <= n; i++) {
+      const a = from + ((to - from) * i) / n;
+      for (const [k, r] of [[0, inner], [1, outer]]) {
+        positions.push(-Math.sin(a) * r, 0, -Math.cos(a) * r);
+        place.push(i / n, k);
+      }
+      if (i) cells.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    g.setAttribute('place', new THREE.Float32BufferAttribute(place, 2));
+    g.setIndex(cells);
+    const mesh = new THREE.Mesh(g, material);
+    mesh.position.y = 0.85;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return mesh;
+  };
+  const sweep = band(-1.6, 1.6, 0.75, 1.95);
+  const finish = index === 0 ? band(0, Math.PI * 2, 0.8, 2.4) : band(-1.5, 1.2, 0.7, 2);
+  // Overhead finishers cut downwards instead of across.
+  if (index === 1 || index === 2) finish.rotation.z = Math.PI / 2;
+  let fade = 0;
+  return {
+    group,
+    /** t: 0 to 1 during the strike, more afterwards. */
+    show(combo, t, dt) {
+      if (t >= 0 && t < 1) {
+        fade = 1;
+        uniforms.uHead.value = t * 1.1;
+        uniforms.uFlip.value = combo === 1 ? 1 : 0;
+        sweep.visible = combo < 2;
+        finish.visible = combo === 2 && index !== 3;
+        sweep.rotation.set(0.08, 0, combo ? -0.22 : 0.22);
+      } else {
+        fade = t < 0 ? 0 : Math.max(0, fade - dt * 7);
+        uniforms.uHead.value += dt * 3;
+      }
+      uniforms.uPower.value = fade * 0.85;
+      group.visible = fade > 0;
+    },
+  };
+}
+
 /** Builds hero number `index` and returns { root, pose(fighter, dt, time) }. */
 export function createHero(index) {
   const hero = HEROES[index];
@@ -592,6 +660,8 @@ export function createHero(index) {
   const bolts = kits.lightning && createLightning();
   bolts?.forEach((bolt) => { bolt.position.set(...kits.lightning); weapon.add(bolt); });
 
+  const trail = createTrail(hero.color, index);
+  root.add(trail.group);
   const { hold } = kits;
   const grip = { left: 0, ...hold.idle };
   const hand = new THREE.Vector3();
@@ -647,10 +717,15 @@ export function createHero(index) {
       let rate = 16;
       let twist = 0;
       if (f.attackTime >= 0) {
-        const { windup, active } = f.stats;
-        rate = 42;
-        if (f.attackTime < windup) [goal, twist] = [hold.windup, -0.3];
-        else if (f.attackTime < windup + active + 0.08) [goal, twist] = [hold.strike, 0.35];
+        const { windup, active } = swingOf(f);
+        const swing = hold.swings[f.combo];
+        const t = (f.attackTime - windup) / active;
+        rate = t < 0 ? 38 : 26;
+        [goal, twist] = t < 0 ? [swing.windup, -(swing.twist ?? 0)] : [swing.strike, swing.twist ?? 0];
+        if (swing.spin && t >= 0 && t < 1) middle.rotation.y = Math.PI * 2 * t * (2 - t);
+        trail.show(f.combo, t, dt);
+      } else {
+        trail.show(f.combo, Infinity, dt);
       }
       for (const key in goal) grip[key] = ease(grip[key], goal[key], dt, rate);
       torso.rotation.y = ease(torso.rotation.y, twist, dt, rate);

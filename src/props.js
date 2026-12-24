@@ -1,0 +1,373 @@
+// Models for everything that stands still in the world: trees, stones, houses and so on.
+// Each builder returns a Kit. The same model is drawn many times at different sizes.
+import * as THREE from '../vendor/three.module.js';
+import { Kit, ball, boulder, box, brick, cone, limb, plume, ring, rod } from './kit.js';
+import { noise, random } from './noise.js';
+
+const MOSS = new THREE.Color('#7d9a45');
+const SNOW = new THREE.Color('#f4f8ff');
+const leaf = plume(0.15);
+
+// Paint that covers whatever faces up.
+const covered = (color, from = 0.6, amount = 0.85) => (p, n, c) => { if (n.y > from) c.lerp(color, amount); };
+
+const pick = (list, rand) => list[Math.floor(rand() * list.length)];
+
+// Great oak: about 15 m tall. The lowest leaves are over 6 m up, so heroes and cameras pass below.
+function oak({ seed }) {
+  const rand = random(seed * 13 + 5);
+  const kit = new Kit();
+  const BARK = '#5a4331', BARK_LIGHT = '#8a6c4c';
+  const [low, high] = [['#35592a', '#7f9f3f'], ['#3f6330', '#94ad48'], ['#46602a', '#a8a840'], ['#2f5531', '#6f9a48']][seed];
+  const bark = (p, n, c) => {
+    const ridge = Math.sin(Math.atan2(p.z, p.x) * 11 + noise(p.x * 2 + 9, p.y * 0.8 + 9, p.z * 2 + 9) * 5);
+    c.multiplyScalar(0.82 + ridge * 0.16);
+    if (p.y < 2.5 && noise(p.x * 1.3 + 20, p.y + 20, p.z * 1.3 + 20) > 0.55) c.lerp(MOSS, 0.6);
+  };
+  kit.add(limb([[0, -0.6, 0], [0.05, 1.2, 0.02], [0.18, 3.6, -0.1], [0, 6.2, 0], [0.1, 9, 0.1]], [1.35, 0.98, 0.86, 0.78, 0.4], 18), BARK, { top: BARK_LIGHT, paint: bark });
+  for (let i = 0; i < 7; i++) {
+    const a = i * 0.9 + rand() * 0.4, r = 2.1 + rand() * 0.8;
+    kit.add(limb([[Math.cos(a) * 0.5, 0.95, Math.sin(a) * 0.5], [Math.cos(a) * 1.25, 0.28, Math.sin(a) * 1.25], [Math.cos(a + 0.2) * r, -0.35, Math.sin(a + 0.2) * r]], [0.4, 0.3, 0.1], 9), BARK, { paint: bark });
+  }
+  // A knothole
+  kit.add(ball(12, 8), '#2c1f18', { at: [0.1, 2.7, -0.86], scale: [0.2, 0.3, 0.1] });
+  kit.add(ring(0.26, 0.07), BARK_LIGHT, { at: [0.1, 2.7, -0.87], scale: [0.85, 1.2, 1] });
+  const crown = (x, y, z, w, h) => kit.add(boulder(rand() * 90, 2, 0.42), low, { at: [x, y, z], rot: [0, rand() * 6, 0], scale: [w, h, w], top: high, finish: 'stone' });
+  const branches = 7;
+  for (let i = 0; i < branches; i++) {
+    const a = (i / branches) * Math.PI * 2 + rand() * 0.4;
+    const reach = 4.6 + rand() * 1.8;
+    const y = 4.7 + (i % 3) * 0.7;
+    const end = [Math.cos(a) * reach, y + 3 + rand(), Math.sin(a) * reach];
+    kit.add(limb([[0, y, 0], [Math.cos(a - 0.12) * reach * 0.4, y + 0.9, Math.sin(a - 0.12) * reach * 0.4], [Math.cos(a + 0.1) * reach * 0.75, y + 1.7, Math.sin(a + 0.1) * reach * 0.75], end], [0.5, 0.36, 0.24, 0.1], 9), BARK, { top: BARK_LIGHT, paint: bark });
+    const w = 2.7 + rand() * 0.7;
+    crown(end[0], end[1] + 0.7, end[2], w, w * 0.6);
+    // Leafy twigs hang from the edges of the crown.
+    for (let k = 0; k < 7; k++) {
+      const b = a + (rand() - 0.5) * 1.1, d = reach + (rand() - 0.2) * 1.9;
+      kit.add(leaf, low, { at: [Math.cos(b) * d, end[1] - 0.3 + rand() * 0.4, Math.sin(b) * d], rot: [0.4 * rand(), rand() * 6, 0], order: 'YXZ', scale: [0.75, 1.1 + rand() * 0.6, 0.8], finish: 'cloth', top: high });
+    }
+  }
+  for (const [x, y, z, w] of [[0.4, 10.6, 0.2, 3.9], [2.6, 10, 1.8, 2.8], [-2.4, 10.3, -1.6, 3], [-1.6, 12.2, 1.4, 2.6], [1.4, 12.6, -1.2, 2.5]]) crown(x, y, z, w, w * 0.66);
+  return kit;
+}
+
+function tree({ seed }) {
+  const rand = random(seed * 7 + 90);
+  const kit = new Kit();
+  const [low, high] = [['#4d7a35', '#a3bf55'], ['#5a8038', '#b5c65a'], ['#a8752c', '#e6b84e'], ['#447339', '#8fb552']][seed];
+  kit.add(limb([[0, -0.4, 0], [0.15, 1.5, 0.05], [-0.05, 3.6, 0.1]], [0.36, 0.22, 0.14], 9), '#6b4d36', { top: '#8a6a4a' });
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4, d = i ? 1.05 : 0, w = (i ? 1.15 : 1.6) * (0.85 + rand() * 0.3);
+    kit.add(boulder(rand() * 60, 2, 0.4), low, { at: [Math.cos(a) * d, 4.5 + (i ? rand() * 1.1 - 0.3 : 1), Math.sin(a) * d], scale: [w, w * 0.85, w], top: high, finish: 'stone' });
+  }
+  return kit;
+}
+
+function pine({ seed, kind }) {
+  const rand = random(seed * 11 + 40);
+  const kit = new Kit();
+  const snowy = kind === 'snowpine';
+  kit.add(rod(0.06, 0.34, 8.6, 8), '#5b4030', { at: [0, 3.9, 0], finish: 'stone' });
+  for (let k = 0; k < 9; k++) {
+    const w = 2.15 - k * 0.165, y = 1.55 + k * 0.7;
+    // Each tier is a skirt of drooping boughs.
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + k * 0.7 + rand() * 0.2;
+      kit.add(leaf, snowy ? '#3f6a5c' : '#2f5f38', { at: [Math.sin(a) * w * 0.12, y + 0.75, -Math.cos(a) * w * 0.12], rot: [0.78 + rand() * 0.14, -a, 0], order: 'YXZ', scale: [w * 0.9, w * 1.02, 0.9], finish: 'cloth',
+        top: snowy ? '#6f9a8c' : '#6c9a48', paint: snowy ? (p, n, c) => { if (n.y > 0.1 && noise(p.x * 2 + 9, p.z * 2 + 9, p.y) > 0.4) c.lerp(SNOW, 0.9); } : undefined });
+    }
+  }
+  kit.add(cone(0.34, 1.5, 7), snowy ? '#e9f2fa' : '#4a7a40', { at: [0, 8.35, 0], finish: 'stone' });
+  return kit;
+}
+
+function deadtree({ seed }) {
+  const rand = random(seed * 5 + 70);
+  const kit = new Kit();
+  const CHAR = '#2b2527', ASH = '#5b5052';
+  kit.add(limb([[0, -0.4, 0], [0.2, 1.4, 0.1], [-0.1, 2.9, 0], [0.3, 4.3, 0.2]], [0.36, 0.24, 0.16, 0.03], 8), CHAR, { top: ASH });
+  for (let i = 0; i < 6; i++) {
+    const a = i * 2.4 + rand(), y = 1.5 + i * 0.4, l = 1.5 - i * 0.12;
+    kit.add(limb([[0.05, y, 0.05], [Math.cos(a) * l * 0.55, y + 0.35, Math.sin(a) * l * 0.55], [Math.cos(a + 0.3) * l, y + 1 + rand() * 0.4, Math.sin(a + 0.3) * l]], [0.11, 0.07, 0.012], 6), CHAR, { top: ASH });
+  }
+  for (let i = 0; i < 5; i++) kit.add(ball(6, 4), '#ff6a1c', { at: [(rand() - 0.5) * 0.3, 0.3 + rand() * 1.2, -0.27], scale: [0.03, 0.12, 0.03], finish: 'glow' });
+  return kit;
+}
+
+function basalt() {
+  const rand = random(8);
+  const kit = new Kit();
+  // Unit height; the world stretches it. The middle column is the one to stand on.
+  kit.add(rod(0.72, 0.76, 1.6, 6), '#3d3639', { at: [0, 0.2, 0], top: '#6b6063', finish: 'stone' });
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + 0.5, h = 0.35 + rand() * 0.55;
+    kit.add(rod(0.36, 0.4, h + 0.6, 6), '#332d31', { at: [Math.cos(a) * 0.86, h / 2 - 0.3, Math.sin(a) * 0.86], rot: [0, rand(), 0], top: '#5a4f52', finish: 'stone' });
+  }
+  return kit;
+}
+
+function ice({ seed }) {
+  const rand = random(seed * 3 + 12);
+  const kit = new Kit();
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.1 + rand(), d = i ? 0.45 : 0, h = i ? 0.9 + rand() * 1.3 : 2.9;
+    kit.add(rod(0.02, i ? 0.24 : 0.4, h, 6), '#4fa3d4', { at: [Math.cos(a) * d, h / 2 - 0.2, Math.sin(a) * d], rot: [Math.sin(a) * d * 0.6, rand() * 3, -Math.cos(a) * d * 0.6], top: '#e8fbff', finish: 'ice' });
+  }
+  kit.add(boulder(seed + 3, 2, 0.3), '#e6eef8', { at: [0, -0.35, 0], scale: [1, 0.6, 0.95] });
+  return kit;
+}
+
+function rockPile({ seed, look }) {
+  const [stone, cover, from] = { moss: ['#8a857b', MOSS, 0.6], snow: ['#8793a3', SNOW, 0.35], volcano: ['#3f383b', new THREE.Color('#5f5254'), 0.75] }[look];
+  return new Kit()
+    .add(boulder(seed * 9 + 2, 2, 0.45), stone, { at: [0, 0.15, 0], scale: [1, 0.72, 1], finish: 'stone', paint: covered(cover, from) })
+    .add(boulder(seed * 9 + 5, 1, 0.4), stone, { at: [0.85, 0, 0.3], scale: 0.38, finish: 'stone', paint: covered(cover, from) });
+}
+
+function log() {
+  const kit = new Kit()
+    .add(limb([[-2.3, 0.42, 0], [-0.7, 0.46, 0.05], [0.8, 0.44, -0.04], [2.3, 0.4, 0]], [0.5, 0.52, 0.48, 0.44], 14), '#5f4632', { top: '#86694a', paint: covered(MOSS, 0.45, 0.75) });
+  for (const [s, r] of [[-1, 0.47], [1, 0.41]]) {
+    kit.add(rod(r, r, 0.03, 16), '#c49a66', { at: [s * 2.31, 0.41, 0], rot: [0, 0, Math.PI / 2] });
+    kit.add(ring(r * 0.55, 0.018), '#8f6a42', { at: [s * 2.33, 0.41, 0], rot: [0, Math.PI / 2, 0] });
+  }
+  kit.add(limb([[0.9, 0.7, 0], [1.1, 1.2, 0.2], [1.4, 1.5, 0.25]], [0.14, 0.09, 0.03], 7), '#5f4632');
+  for (const [x, z] of [[-1.2, -0.45], [-0.8, -0.5], [-1.5, -0.42]]) kit.add(ball(12, 6), '#d98a4a', { at: [x, 0.5, z], scale: [0.19, 0.045, 0.14], top: '#f3c98a' });
+  return kit;
+}
+
+function mushroom({ seed }) {
+  const kit = new Kit();
+  for (const [x, z, s] of [[0, 0, 1], [0.42, 0.2, 0.65], [-0.3, 0.32, 0.5]]) {
+    kit.add(limb([[x, -0.1, z], [x + 0.03, 0.3 * s, z], [x, 0.62 * s, z]], [0.13 * s, 0.09 * s, 0.09 * s], 9), '#eadfc8');
+    kit.add(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), seed ? '#b8522f' : '#c98a45', { at: [x, 0.52 * s, z], scale: [0.42 * s, 0.32 * s, 0.42 * s], top: seed ? '#ee8f58' : '#f0c078' });
+    if (seed) for (let i = 0; i < 6; i++) kit.add(ball(6, 4), '#fff3da', { at: [x + Math.cos(i * 1.1) * 0.27 * s, 0.75 * s, z + Math.sin(i * 1.1) * 0.27 * s], scale: 0.045 * s });
+  }
+  return kit;
+}
+
+function bush({ seed }) {
+  const rand = random(seed + 200);
+  const kit = new Kit();
+  const [low, high] = [['#3f6b33', '#8db04c'], ['#4a7434', '#a0b850'], ['#39623a', '#7fa552']][seed];
+  for (let i = 0; i < 4; i++) kit.add(boulder(rand() * 50, 1, 0.4), low, { at: [Math.cos(i * 1.7) * 0.5, 0.35 + rand() * 0.2, Math.sin(i * 1.7) * 0.5], scale: [0.65, 0.55, 0.65], top: high, finish: 'stone' });
+  if (seed !== 1) for (let i = 0; i < 14; i++) kit.add(ball(6, 4), seed ? '#d8455a' : '#f2e6ff', { at: [Math.cos(i * 2.4) * 0.85, 0.45 + rand() * 0.45, Math.sin(i * 2.4) * 0.85], scale: 0.055 });
+  return kit;
+}
+
+const STONES = ['#a39a88', '#8f8a80', '#b3a78e', '#99907c', '#a8a196'];
+
+function ruin({ w, d, tall }) {
+  const rand = random(Math.round(w * 10 + d * 3 + tall * 7));
+  const kit = new Kit();
+  const mossy = (p, n, c) => { if (n.y > 0.5 && noise(p.x * 0.9 + 60, p.z * 0.9 + 60, p.y) > 0.45) c.lerp(MOSS, 0.75); };
+  const stone = (x, y, z, sx, sy, sz, turn = 0) => kit.add(brick(rand() * 50), pick(STONES, rand), { at: [x, y, z], rot: [0, turn, 0], scale: [sx, sy, sz], finish: 'stone', paint: mossy });
+  const bottom = -0.8, cap = 0.24;
+  const courses = Math.round((tall - cap - bottom) / 0.42), h = (tall - cap - bottom) / courses;
+  kit.add(box(), '#4d463c', { at: [0, (tall + bottom) / 2 - 0.1, 0], scale: [w - 0.25, tall - bottom - 0.2, d - 0.25] });
+  for (let i = 0; i < courses; i++) {
+    const y = bottom + h * (i + 0.5);
+    for (const [length, turn, off] of [[w, 0, d / 2 - 0.2], [d, Math.PI / 2, w / 2 - 0.2]]) {
+      const count = Math.max(2, Math.round(length / (0.75 + (i % 2) * 0.25)));
+      for (let k = 0; k < count; k++) {
+        const t = ((k + 0.5) / count - 0.5) * (length - 0.1);
+        for (const s of [-1, 1]) stone(turn ? s * off : t, y, turn ? t : s * off, length / count - 0.03, h - 0.02, 0.38, turn);
+      }
+    }
+  }
+  const nx = Math.round(w / 0.85), nz = Math.round(d / 0.85);
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < nz; j++) stone(((i + 0.5) / nx - 0.5) * w, tall - cap / 2, ((j + 0.5) / nz - 0.5) * d, w / nx, cap, d / nz);
+  }
+  return kit;
+}
+
+// ---------------------------------------------------------------- Village
+
+const TIMBER = '#5b3f2b', TIMBER_LIGHT = '#8a6444';
+
+function house({ w, d, seed }) {
+  const rand = random(seed * 17 + 3);
+  const kit = new Kit();
+  const plaster = ['#eadcbc', '#e6cfa8', '#dfd3c0', '#ecd3b4', '#e2d9b8', '#ead0ba'][seed];
+  const [roofLow, roofHigh] = [['#8a4632', '#c4704a'], ['#5d6b4a', '#8f9c62'], ['#7a5a34', '#c09a55'], ['#5a5f78', '#8a93ac'], ['#8a4632', '#c4704a'], ['#7a5a34', '#c09a55']][seed];
+  const X = w / 2, Z = d / 2, WALL = 2.6, PEAK = 2.3 + (seed % 2) * 0.5;
+  // Stone footing
+  for (const [length, turn, off] of [[w, 0, Z], [d, Math.PI / 2, X]]) {
+    const count = Math.round(length / 0.7);
+    for (let i = 0; i < count; i++) {
+      const t = ((i + 0.5) / count - 0.5) * length;
+      for (const s of [-1, 1]) kit.add(brick(rand() * 40), pick(STONES, rand), { at: [turn ? s * off : t, 0.2, turn ? t : s * off], rot: [0, turn, 0], scale: [length / count, 0.7, 0.3], finish: 'stone' });
+    }
+  }
+  kit.add(box(), plaster, { at: [0, WALL / 2, 0], scale: [w, WALL, d] });
+  const gable = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-Z, 0), new THREE.Vector2(Z, 0), new THREE.Vector2(0, PEAK)]), { depth: w - 0.02, bevelEnabled: false });
+  kit.add(gable, plaster, { at: [-X + 0.01, WALL, 0], rot: [0, Math.PI / 2, 0] });
+  const beam = (x0, y0, z0, x1, y1, z1, size = 0.17) => {
+    const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1);
+    const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
+    kit.add(box(), TIMBER, { at: a.clone().add(b).multiplyScalar(0.5).toArray(), rot: [e.x, e.y, e.z], scale: [size, a.distanceTo(b) + size * 0.6, size], top: TIMBER_LIGHT });
+  };
+  for (const sz of [-1, 1]) {
+    for (const x of [-X, -X * 0.36, X * 0.36, X]) beam(x, 0.5, sz * Z, x, WALL, sz * Z);
+    beam(-X, WALL, sz * Z, X, WALL, sz * Z);
+    beam(-X, 1.5, sz * Z, -X * 0.36, 1.5, sz * Z, 0.12);
+    beam(-X, 0.6, sz * Z, -X * 0.36, 1.5, sz * Z, 0.12);
+    beam(X, 0.6, sz * Z, X * 0.36, 1.5, sz * Z, 0.12);
+  }
+  for (const sx of [-1, 1]) {
+    beam(sx * X, WALL, -Z, sx * X, WALL, Z);
+    beam(sx * X, WALL, 0, sx * X, WALL + PEAK - 0.2, 0, 0.14);
+    beam(sx * X, 0.5, 0, sx * X, WALL, 0);
+    beam(sx * X, WALL, -Z * 0.95, sx * X, WALL + PEAK, 0, 0.15);
+    beam(sx * X, WALL, Z * 0.95, sx * X, WALL + PEAK, 0, 0.15);
+  }
+  // Roof: rows of uneven shingles
+  const slope = Math.atan2(PEAK, Z), slant = Math.hypot(PEAK, Z) + 0.6, rows = 8, across = Math.round((w + 1) / 0.55);
+  for (const s of [-1, 1]) {
+    for (let r = 0; r < rows; r++) {
+      const along = ((r + 0.5) / rows) * slant; // down from the ridge
+      for (let i = 0; i < across; i++) {
+        kit.add(box(), rand() > 0.5 ? roofLow : roofHigh, {
+          at: [((i + 0.5) / across - 0.5) * (w + 1), WALL + PEAK + 0.14 - Math.sin(slope) * along, s * Math.cos(slope) * along],
+          rot: [s * (slope - 0.1), 0, 0], scale: [(w + 1) / across - 0.02, 0.09 + rand() * 0.05, slant / rows + 0.14], top: roofHigh });
+      }
+    }
+  }
+  kit.add(rod(0.13, 0.13, w + 1.1, 8), roofLow, { at: [0, WALL + PEAK + 0.17, 0], rot: [0, 0, Math.PI / 2] });
+  // Chimney
+  for (let i = 0; i < 6; i++) kit.add(brick(rand() * 40), pick(STONES, rand), { at: [X * 0.55, WALL + 0.9 + i * 0.42, Z * 0.35], rot: [0, i * 1.57, 0], scale: [0.72, 0.44, 0.72], finish: 'stone' });
+  // Door with a step and a lamp, round-topped
+  kit.add(box(), '#7a4a2c', { at: [0, 1.0, -Z - 0.06], scale: [1.05, 1.7, 0.12], top: '#a06a40' });
+  kit.add(rod(0.525, 0.525, 0.12, 20), '#a06a40', { at: [0, 1.85, -Z - 0.06], rot: [Math.PI / 2, 0, 0] });
+  for (const x of [-0.26, 0, 0.26]) kit.add(box(), TIMBER, { at: [x, 1.05, -Z - 0.13], scale: [0.025, 1.8, 0.02] });
+  kit.add(ball(8, 6), '#d9a441', { at: [0.38, 1.05, -Z - 0.16], scale: 0.055, finish: 'metal' });
+  kit.add(brick(3), '#a39a88', { at: [0, 0.08, -Z - 0.55], scale: [1.6, 0.24, 0.8], finish: 'stone' });
+  kit.add(box(), '#ffdf8a', { at: [0.85, 2.0, -Z - 0.2], scale: [0.16, 0.24, 0.16], finish: 'glow' });
+  kit.add(cone(0.16, 0.14, 4), '#4a4038', { at: [0.85, 2.18, -Z - 0.2] });
+  // Windows with shutters and flower boxes
+  const windowAt = (x, z, turn) => {
+    const c = Math.cos(turn), s = Math.sin(turn);
+    const put = (geometry, color, ox, y, oz, scale, finish) => kit.add(geometry, color, { at: [x + ox * c + oz * s, y, z - ox * s + oz * c], rot: [0, turn, 0], scale, finish });
+    put(box(), '#ffe09a', 0, 1.65, -0.03, [0.72, 0.78, 0.08], 'glow');
+    put(box(), TIMBER, 0, 1.65, -0.08, [0.06, 0.8, 0.05]);
+    put(box(), TIMBER, 0, 1.65, -0.08, [0.74, 0.06, 0.05]);
+    for (const k of [-1, 1]) put(box(), roofLow, k * 0.56, 1.65, -0.09, [0.32, 0.86, 0.06]);
+    put(box(), TIMBER_LIGHT, 0, 1.16, -0.18, [0.9, 0.18, 0.26]);
+    for (let i = 0; i < 7; i++) put(ball(6, 4), ['#e2585f', '#f2b632', '#f4e6ff'][i % 3], -0.36 + i * 0.12, 1.32 + (i % 2) * 0.05, -0.2, 0.075);
+  };
+  windowAt(-X * 0.68, -Z, 0);
+  windowAt(X * 0.68, -Z, 0);
+  windowAt(-X, 0.9, Math.PI / 2);
+  windowAt(X, 0.9, -Math.PI / 2);
+  return kit;
+}
+
+function windmill() {
+  const rand = random(5);
+  const kit = new Kit();
+  for (let i = 0; i < 6; i++) {
+    const y = 0.2 + i * 0.32, r = 2.5 - i * 0.07;
+    for (let k = 0; k < 18; k++) {
+      const a = (k + (i % 2) * 0.5) * (Math.PI / 9);
+      kit.add(brick(rand() * 40), pick(STONES, rand), { at: [Math.cos(a) * r, y, Math.sin(a) * r], rot: [0, -a, 0], scale: [0.4, 0.34, 0.9], finish: 'stone' });
+    }
+  }
+  kit.add(rod(1.45, 2.2, 6.4, 10), '#e6d6b4', { at: [0, 5, 0], top: '#f3e8cd' });
+  for (let i = 0; i < 10; i++) {
+    const a = ((i + 0.5) / 10) * Math.PI * 2;
+    kit.add(limb([[Math.cos(a) * 2.2, 1.9, Math.sin(a) * 2.2], [Math.cos(a) * 1.45, 8.2, Math.sin(a) * 1.45]], [0.09, 0.08], 5), TIMBER);
+  }
+  kit.add(rod(1.75, 1.75, 0.25, 12), TIMBER, { at: [0, 8.2, 0] });
+  kit.add(cone(1.95, 2.2, 12), '#8a4632', { at: [0, 9.4, 0], top: '#d08058', finish: 'stone' });
+  kit.add(box(), '#7a4a2c', { at: [0, 1.1, -2.42], scale: [1.1, 2.1, 0.3], top: '#a06a40' });
+  kit.add(box(), '#ffe09a', { at: [0, 4.6, -1.93], rot: [-0.11, 0, 0], scale: [0.6, 0.8, 0.12], finish: 'glow' });
+  kit.add(rod(0.17, 0.17, 1.5, 8), TIMBER, { at: [0, 7.6, -1.9], rot: [Math.PI / 2, 0, 0] });
+  return kit;
+}
+
+/** The turning part of the windmill, centred on its axle. */
+export function windmillSails() {
+  const kit = new Kit().add(ball(12, 8), '#d9a441', { scale: 0.3, finish: 'metal' });
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2;
+    const c = Math.cos(a), s = Math.sin(a);
+    const at = (x, y) => [x * c - y * s, x * s + y * c, 0];
+    kit.add(box(), TIMBER, { at: at(0, 2.2), rot: [0, 0, a], scale: [0.14, 4.3, 0.12] });
+    kit.add(box(), '#f3e8cd', { at: at(0.48, 2.6), rot: [0, 0, a], scale: [0.78, 3.3, 0.04], top: '#fff8e6' });
+    for (let k = 0; k < 6; k++) kit.add(box(), TIMBER_LIGHT, { at: at(0.45, 1.05 + k * 0.62), rot: [0, 0, a], scale: [0.9, 0.05, 0.08] });
+  }
+  return kit;
+}
+
+function well() {
+  const rand = random(6);
+  const kit = new Kit();
+  for (let i = 0; i < 3; i++) {
+    for (let k = 0; k < 12; k++) {
+      const a = (k + (i % 2) * 0.5) * (Math.PI / 6);
+      kit.add(brick(rand() * 40), pick(STONES, rand), { at: [Math.cos(a) * 1.15, 0.12 + i * 0.32, Math.sin(a) * 1.15], rot: [0, -a, 0], scale: [0.42, 0.34, 0.62], finish: 'stone', paint: covered(MOSS, 0.7, 0.35) });
+    }
+  }
+  kit.add(rod(1, 1, 0.05, 24), '#3f7f96', { at: [0, 0.62, 0], finish: 'gloss' });
+  for (const s of [-1, 1]) kit.add(box(), TIMBER, { at: [s * 1.2, 1.5, 0], scale: [0.18, 2.9, 0.18], top: TIMBER_LIGHT });
+  kit.add(rod(0.09, 0.09, 2.6, 8), TIMBER_LIGHT, { at: [0, 2.1, 0], rot: [0, 0, Math.PI / 2] });
+  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) kit.add(box(), i % 2 ? '#8a4632' : '#b5603f', { at: [-1.3 + i * 0.52, 3.05, s * 0.5], rot: [s * 0.7, 0, 0], scale: [0.5, 0.1, 1.35] });
+  kit.add(rod(0.02, 0.02, 0.7, 5), '#c9b48a', { at: [0.2, 1.75, 0] });
+  kit.add(rod(0.22, 0.17, 0.34, 12), TIMBER_LIGHT, { at: [0.2, 1.3, 0] });
+  return kit;
+}
+
+function stall({ seed }) {
+  const rand = random(seed + 50);
+  const kit = new Kit().add(box(), TIMBER_LIGHT, { at: [0, 0.98, 0], scale: [3, 0.12, 1.5], top: '#b58a5c' });
+  kit.add(box(), TIMBER, { at: [0, 0.48, 0], scale: [2.8, 0.95, 1.3] });
+  for (const x of [-1.4, 1.4]) for (const z of [-0.65, 0.65]) kit.add(rod(0.06, 0.06, 2.8, 7), TIMBER, { at: [x, 1.4, z] });
+  const cloth = seed ? ['#4c8fa8', '#f3ead2'] : ['#c4503c', '#f3ead2'];
+  for (let i = 0; i < 8; i++) {
+    const x = -1.58 + (i + 0.5) * 0.395;
+    kit.add(box(), cloth[i % 2], { at: [x, 2.85, 0], rot: [-0.16, 0, 0], scale: [0.395, 0.05, 1.9] });
+    kit.add(leaf, cloth[i % 2], { at: [x, 2.72, -0.95], scale: [0.4, 0.32, 0.2], finish: 'cloth' });
+  }
+  for (let i = 0; i < 26; i++) {
+    const x = -1.2 + (i % 9) * 0.3, z = -0.45 + Math.floor(i / 9) * 0.4;
+    if (seed) kit.add(limb([[x - 0.12, 1.1, z], [x, 1.17, z + 0.04], [x + 0.13, 1.1, z]], [0.05, 0.09, 0.05], 7), '#c98a45', { top: '#eab672' });
+    else kit.add(ball(9, 7), pick(['#d8452f', '#7fa63c', '#e8a33c'], rand), { at: [x, 1.14, z], scale: 0.115 });
+  }
+  return kit;
+}
+
+const barrel = () => new Kit()
+  .add(limb([[0, 0, 0], [0, 0.5, 0], [0, 1, 0]], [0.36, 0.47, 0.36], 14), '#7a5434', { top: '#a87a4c' })
+  .add(ring(0.43, 0.025), '#6d747e', { at: [0, 0.26, 0], rot: [Math.PI / 2, 0, 0], finish: 'metal' })
+  .add(ring(0.43, 0.025), '#6d747e', { at: [0, 0.74, 0], rot: [Math.PI / 2, 0, 0], finish: 'metal' });
+
+const lantern = () => new Kit()
+  .add(rod(0.07, 0.11, 2.8, 8), TIMBER, { at: [0, 1.3, 0], top: TIMBER_LIGHT })
+  .add(limb([[0, 2.55, 0], [0.25, 2.85, 0], [0.55, 2.75, 0]], [0.05, 0.05, 0.04], 6), TIMBER)
+  .add(rod(0.13, 0.11, 0.28, 6), '#ffd070', { at: [0.55, 2.42, 0], finish: 'glow' })
+  .add(cone(0.2, 0.16, 6), '#3f3833', { at: [0.55, 2.64, 0] })
+  .add(rod(0.14, 0.14, 0.04, 6), '#3f3833', { at: [0.55, 2.26, 0] });
+
+const fence = () => new Kit()
+  .add(box(), TIMBER_LIGHT, { at: [0, 0.68, 0], rot: [0, 0, 0.02], scale: [2.05, 0.12, 0.07] })
+  .add(box(), TIMBER_LIGHT, { at: [0, 0.36, 0], rot: [0, 0, -0.03], scale: [2.05, 0.12, 0.07] })
+  .add(rod(0.07, 0.08, 1.2, 7), TIMBER, { at: [-1, 0.42, 0] })
+  .add(rod(0.07, 0.08, 1.2, 7), TIMBER, { at: [1, 0.42, 0] });
+
+function campfire() {
+  const kit = new Kit();
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    kit.add(boulder(i, 1, 0.4), '#8a857b', { at: [Math.cos(a) * 0.7, 0.05, Math.sin(a) * 0.7], scale: 0.2, finish: 'stone' });
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = i * 1.257;
+    kit.add(limb([[Math.cos(a) * 0.5, 0.05, Math.sin(a) * 0.5], [Math.cos(a) * 0.05, 0.42, Math.sin(a) * 0.05]], [0.085, 0.07], 7), '#4a3324', { top: '#1f1714' });
+  }
+  for (const [x, z, h, c] of [[0, 0, 1, '#ff8a2a'], [0.16, 0.08, 0.65, '#ff6a1c'], [-0.14, 0.1, 0.6, '#ff6a1c'], [0.02, -0.16, 0.7, '#ffb03c']]) kit.add(cone(0.17, h, 7), c, { at: [x, 0.2 + h / 2, z], top: '#ffe89a', finish: 'glow' });
+  return kit;
+}
+
+export const PROPS = { oak, tree, pine, snowpine: pine, deadtree, basalt, ice, boulder: rockPile, log, mushroom, bush, ruin, house, windmill, well, stall, barrel, lantern, fence, campfire };

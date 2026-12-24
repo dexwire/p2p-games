@@ -1,22 +1,26 @@
 import * as THREE from '../vendor/three.module.js';
-import { createFighter, createWorld, PLAYER_SPAWNS, step } from './sim.js';
+import { changeHero, createFighter, createWorld, step } from './sim.js';
+import { createLand, placeAt, PLACES } from './land.js';
+import { createMinimap } from './minimap.js';
 import { pollInputs } from './input.js';
 import { createChaseCamera, createFighterView, createRenderer, createStage } from './scene.js';
 import { HEROES } from './heroes.js';
 import { splitScreen } from './layout.js';
 
-const MAX_PLAYERS = PLAYER_SPAWNS.length;
+const land = createLand();
+const MAX_PLAYERS = land.spawns.length;
 const debug = new URLSearchParams(location.search).has('debug');
 
 const renderer = createRenderer(document.querySelector('#game'));
-const { scene, environment, effects } = createStage(renderer);
-const world = createWorld();
+const { scene, environment, effects } = createStage(renderer, land);
+const world = createWorld(land);
+const minimap = createMinimap(document.querySelector('#map'), environment.survey, land.radius + 4);
 const views = world.fighters.map((f, i) => createFighterView(f, i, scene));
 
 // The heroes line up behind the title until someone joins.
 let lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i), i, scene));
 const players = []; // { device, fighter, chase, hud }
-const idleCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 220);
+const idleCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
 
 const hudRoot = document.querySelector('#hud');
 const title = document.querySelector('#title');
@@ -25,12 +29,35 @@ const joinHint = document.querySelector('#join-hint');
 function createHud(index) {
   const el = document.createElement('div');
   el.className = 'view';
-  el.style.setProperty('--player', HEROES[index].color);
-  el.innerHTML = '<div class="tag"><b></b><span class="hearts"></span></div><p class="lost" hidden>Controller lost. Turn it on and press A.</p><pre hidden></pre>';
-  el.querySelector('b').textContent = `P${index + 1} ${HEROES[index].name}`;
+  el.innerHTML = '<div class="tag"><b></b><span class="hearts"></span></div><p class="place" hidden></p><p class="lost" hidden>Controller lost. Turn it on and press A.</p><pre hidden></pre>';
   el.querySelector('pre').hidden = !debug;
   hudRoot.append(el);
-  return { el, hearts: el.querySelector('.hearts'), lost: el.querySelector('.lost'), pre: el.querySelector('pre') };
+  return { el, name: el.querySelector('b'), hearts: el.querySelector('.hearts'), lost: el.querySelector('.lost'), pre: el.querySelector('pre'), place: el.querySelector('.place'), placeName: 'village' };
+}
+
+// The next hero that nobody else is playing, or -1 when all are taken.
+function nextHero(current) {
+  for (let i = 1; i <= HEROES.length; i++) {
+    const hero = (current + i) % HEROES.length;
+    if (!players.some((p) => p.fighter.hero === hero)) return hero;
+  }
+  return -1;
+}
+
+function showHero({ fighter, hud }, index) {
+  hud.el.style.setProperty('--player', HEROES[fighter.hero].color);
+  hud.name.textContent = `P${index + 1} ${HEROES[fighter.hero].name}`;
+}
+
+function swapHero(player, index) {
+  const { fighter } = player;
+  const hero = nextHero(fighter.hero);
+  if (hero < 0 || fighter.down > 0) return;
+  changeHero(fighter, hero, world.events);
+  const at = world.fighters.indexOf(fighter);
+  views[at].remove();
+  views[at] = createFighterView(fighter, index, scene);
+  showHero(player, index);
 }
 
 function join(device, inputs) {
@@ -42,10 +69,11 @@ function join(device, inputs) {
   }
   if (players.length >= MAX_PLAYERS) return;
   const index = players.length;
-  const fighter = createFighter('player', PLAYER_SPAWNS[index], index);
+  const fighter = createFighter('player', land.spawns[index], nextHero(index - 1));
   world.fighters.push(fighter);
   views.push(createFighterView(fighter, index, scene));
-  players.push({ device, fighter, chase: createChaseCamera(fighter), hud: createHud(index) });
+  players.push({ device, fighter, chase: createChaseCamera(fighter, land), hud: createHud(index) });
+  showHero(players[index], index);
   title.hidden = true;
   lineup.forEach((view) => view.remove());
   lineup = [];
@@ -100,6 +128,7 @@ function layout() {
     const r = rects[i];
     Object.assign(hud.el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   });
+  document.body.dataset.players = players.length;
   joinHint.hidden = players.length === 0 || players.length >= MAX_PLAYERS;
 }
 addEventListener('resize', layout);
@@ -121,6 +150,8 @@ function update(dt, seconds) {
     if (state && !joinedNow.has(p.device)) byFighter.set(p.fighter, state);
   }
 
+  players.forEach((p, i) => { if (byFighter.get(p.fighter)?.swap) swapHero(p, i); });
+
   // Small steps keep movement the same on slow and fast screens.
   const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
   for (let i = 0; i < steps; i++) {
@@ -139,12 +170,22 @@ function update(dt, seconds) {
   effects.update(dt);
   environment.update(seconds);
   for (const p of players) updateHud(p, inputs.get(p.device));
+  minimap.update(players);
 }
 
 function updateHud({ fighter: f, hud }, input) {
   const hearts = '♥'.repeat(Math.max(0, f.hearts)).padEnd(f.stats.hearts, '♡');
   if (hud.hearts.textContent !== hearts) hud.hearts.textContent = hearts;
   hud.lost.hidden = Boolean(input);
+  // Announce each place on the way in.
+  const place = placeAt(f.x, f.z);
+  if (place && place !== hud.placeName) {
+    hud.placeName = place;
+    hud.place.textContent = PLACES[place].name;
+    hud.place.hidden = true;
+    void hud.place.offsetWidth; // restarts the fade
+    hud.place.hidden = false;
+  }
   if (!debug) return;
   const n = (v) => v.toFixed(2);
   const state = f.down > 0 ? 'down' : f.stun > 0 ? 'stunned' : f.attackTime >= 0 ? 'attack' : f.blocking ? 'block' : f.grounded ? 'ground' : 'air';
@@ -159,9 +200,9 @@ function updateHud({ fighter: f, hud }, input) {
 }
 
 function draw(dt, time) {
-  renderer.shadowMap.needsUpdate = true;
   rects.forEach((r, i) => {
     let camera = idleCamera;
+    let focus = players[i]?.fighter;
     if (players.length) {
       players[i].chase.update(dt, r.w / r.h);
       camera = players[i].chase.camera;
@@ -171,9 +212,11 @@ function draw(dt, time) {
       const back = Math.max(8.2, 13 / aspect); // keeps all four heroes in view
       camera.position.set(sway, 1.9, 9 + back);
       camera.lookAt(0, 1.05, 9);
+      focus = { x: 0, y: 0, z: 5 };
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
+    environment.prepare(camera, focus, dt, (r.h * renderer.getPixelRatio()) / 700);
     // WebGL measures from the bottom left.
     const bottom = innerHeight - r.y - r.h;
     renderer.setViewport(r.x, bottom, r.w, r.h);
