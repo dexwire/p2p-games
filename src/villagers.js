@@ -5,17 +5,27 @@ import { Kit, ball, box, cone, lathe, limb, plume, ring, rod } from './kit.js';
 const WOOD = '#8a5a34', LEATHER = '#6b4329', BRASS = '#d9a441';
 const HUMAN = '#e8b48f', TAN = '#c98d63', DEEP = '#8a5a3c', GREEN = '#93b87a', SCALY = '#c9684a';
 
+// say: emoji only, so that children who can't read yet understand it too. Four fit in a bubble.
 // hat: straw, cap, hood, bun, chef or none. ears: round, long or none. holds: what is in the right hand.
 const PEOPLE = [
-  { say: 'Follow the west road to the Old Oakwood. The oaks there are giants!', skin: HUMAN, robe: '#4f7a8a', trim: '#e6d3a4', hat: 'hood', beard: '#d8d2c8', holds: 'cane', size: 1 },
-  { say: 'Sledge and Muddletop can block with B. The monster will come for YOU!', skin: DEEP, robe: '#8a4a3a', trim: '#c9c0b0', hat: 'none', hair: '#2f221c', holds: 'hammer', apron: LEATHER, size: 1.08 },
-  { say: 'Fresh bread! You will need it on Frostpeak. Brrr!', skin: TAN, robe: '#e0d2b8', trim: '#c4703c', hat: 'chef', holds: 'bread', apron: '#fbf4e2', size: 1.02 },
-  { say: 'Sledge can fly! Press A, then A again. I can do it too! Almost.', skin: GREEN, robe: '#c9a03c', trim: '#6f4a8a', hat: 'none', hair: '#4a6b2e', ears: 'long', size: 0.72 },
-  { say: 'My carrots! Mind the garden, please.', skin: HUMAN, robe: '#6b8a3f', trim: '#a8743c', hat: 'straw', holds: 'fork', size: 1 },
-  { say: 'Red rivers run down Cinder Mountain. Do not touch the lava!', skin: SCALY, robe: '#7a4a6a', trim: '#e8a84a', hat: 'none', ears: 'horns', size: 0.86 },
-  { say: 'Rock monsters never come in here. They do not like the bell.', skin: TAN, robe: '#54699a', trim: '#d9d2c0', hat: 'cap', holds: 'cane', size: 1.05, beard: '#6b4a34' },
-  { say: 'When a hero falls, they wake up at the nearest campfire.', skin: HUMAN, robe: '#a8506a', trim: '#f0dcc0', hat: 'bun', hair: '#c9c4bc', size: 0.94 },
-  { say: 'Look, Muddletop has a magic bubble! Can I have one?', skin: DEEP, robe: '#3f9a8a', trim: '#f2c14e', hat: 'none', hair: '#3a241a', ears: 'round', size: 0.68 },
+  // The oak forest is a sight to see
+  { say: '👉 🌳 🌳 🍄', skin: HUMAN, robe: '#4f7a8a', trim: '#e6d3a4', hat: 'hood', beard: '#d8d2c8', holds: 'cane', size: 1 },
+  // Sledge can block, and it makes the monster angry
+  { say: '🦉 🛡️ 🗿 💢', skin: DEEP, robe: '#8a4a3a', trim: '#c9c0b0', hat: 'none', hair: '#2f221c', holds: 'hammer', apron: LEATHER, size: 1.08 },
+  // Eat bread before the cold mountain
+  { say: '🍞 😋 🏔️ 🥶', skin: TAN, robe: '#e0d2b8', trim: '#c4703c', hat: 'chef', holds: 'bread', apron: '#fbf4e2', size: 1.02 },
+  // Sledge flies up on the second jump
+  { say: '🦉 ⬆️ ⬆️ 🤩', skin: GREEN, robe: '#c9a03c', trim: '#6f4a8a', hat: 'none', hair: '#4a6b2e', ears: 'long', size: 0.72 },
+  // Mind the carrots
+  { say: '🥕 ❤️ 👣 🚫', skin: HUMAN, robe: '#6b8a3f', trim: '#a8743c', hat: 'straw', holds: 'fork', size: 1 },
+  // Do not step in the lava
+  { say: '🌋 🔥 👣 😱', skin: SCALY, robe: '#7a4a6a', trim: '#e8a84a', hat: 'none', ears: 'horns', size: 0.86 },
+  // Monsters stay out, they do not like the bell
+  { say: '🗿 🚫 🔔 😌', skin: TAN, robe: '#54699a', trim: '#d9d2c0', hat: 'cap', holds: 'cane', size: 1.05, beard: '#6b4a34' },
+  // A fallen hero wakes up at a campfire
+  { say: '💔 😴 🔥 😊', skin: HUMAN, robe: '#a8506a', trim: '#f0dcc0', hat: 'bun', hair: '#c9c4bc', size: 0.94 },
+  // Muddletop has a magic bubble. Can I have one?
+  { say: '🧙 🔮 😍 🙏', skin: DEEP, robe: '#3f9a8a', trim: '#f2c14e', hat: 'none', hair: '#3a241a', ears: 'round', size: 0.68 },
 ];
 
 function build(p) {
@@ -82,30 +92,24 @@ function build(p) {
 }
 
 // Speech bubble on a small canvas. It turns to face every camera by itself.
-function createBubble(text) {
+function createBubble(emoji) {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  ctx.font = '700 40px ui-rounded, "Nunito", "Trebuchet MS", system-ui, sans-serif';
-  const lines = [''];
-  for (const word of text.split(' ')) {
-    const longer = `${lines.at(-1)} ${word}`.trim();
-    if (ctx.measureText(longer).width > 560) lines.push(word); else lines[lines.length - 1] = longer;
-  }
-  const height = 44 + lines.length * 50;
-  const top = 226 - height;
   ctx.fillStyle = '#fbf4e2';
   ctx.beginPath();
-  ctx.roundRect(8, top, 624, height, 34);
-  ctx.moveTo(290, 222);
+  ctx.roundRect(8, 56, 624, 170, 60);
+  ctx.moveTo(285, 226);
   ctx.lineTo(320, 254);
-  ctx.lineTo(350, 222);
+  ctx.lineTo(355, 226);
   ctx.fill();
   ctx.fillStyle = '#2b2a24';
+  ctx.font = '104px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  lines.forEach((line, i) => ctx.fillText(line, 320, top + 48 + i * 50));
+  const signs = emoji.split(' ');
+  signs.forEach((sign, i) => ctx.fillText(sign, 320 + (i - (signs.length - 1) / 2) * 142, 146));
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));

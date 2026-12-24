@@ -15,7 +15,7 @@ Y switches hero. Several players can play the same one: each player keeps their 
 
 ## The map
 
-- **Pebblebrook**, the village in the middle. Its people stop and talk to heroes who come close. Rock monsters can't get in.
+- **Pebblebrook**, the village in the middle. Its people stop and talk to heroes who come close, in emoji only. Rock monsters can't get in.
 - **The Old Oakwood**, to the west: big oaks to walk under, and old ruins to climb.
 - **Frostpeak**, to the north: a snowy mountain with a frozen lake.
 - **Cinder Mountain**, to the east: a volcano. Lava throws heroes back out and costs a heart.
