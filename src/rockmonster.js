@@ -1,6 +1,6 @@
 // The rock monster: loose boulders held together by a warm glow that shows in the gaps.
 import * as THREE from '../vendor/three.module.js';
-import { HEROES } from './heroes.js';
+import { PLAYER_COLORS } from './heroes.js';
 import { Kit, ball, boulder, cone, limb } from './kit.js';
 import { random } from './noise.js';
 
@@ -130,7 +130,7 @@ export function createRockMonster(index, biome = 'forest') {
 
       mark.visible = f.taunter !== null && f.down === 0;
       if (mark.visible) {
-        markColor.color.set(HEROES[f.taunter.hero].color);
+        markColor.color.set(PLAYER_COLORS[f.taunter.player ?? 0]);
         mark.position.y = 3.15 + Math.abs(Math.sin(time * 5)) * 0.15;
       }
 

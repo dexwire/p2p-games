@@ -3,7 +3,8 @@ import * as THREE from '../vendor/three.module.js';
 import { forward } from './sim.js';
 import { createEnvironment } from './environment.js';
 import { createEffects } from './effects.js';
-import { createHero } from './heroes.js';
+import { createHero, PLAYER_COLORS } from './heroes.js';
+import { createShots } from './shots.js';
 import { createRockMonster } from './rockmonster.js';
 import { createVillager } from './villagers.js';
 
@@ -19,17 +20,27 @@ export function createRenderer(canvas) {
 
 export function createStage(renderer, land) {
   const environment = createEnvironment(renderer, land);
-  return { scene: environment.scene, environment, effects: createEffects(environment.scene) };
+  const effects = createEffects(environment.scene);
+  return { scene: environment.scene, environment, effects, shots: createShots(environment.scene, effects) };
 }
 
+const UP = new THREE.Vector3(0, 1, 0);
+const slope = new THREE.Vector3();
+
 /** index picks the stone colour of a rock monster. */
-export function createFighterView(fighter, index, scene) {
+export function createFighterView(fighter, index, scene, land) {
   const model = fighter.kind === 'rock' ? createRockMonster(index, fighter.biome)
     : fighter.kind === 'villager' ? createVillager(fighter.hero)
       : createHero(fighter.hero);
   scene.add(model.root);
+  // A ring in the player's colour, to tell apart two players with the same hero.
+  const ring = fighter.player === undefined ? null : new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: PLAYER_COLORS[fighter.player], transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  if (ring) scene.add(ring);
   return {
-    remove: () => scene.remove(model.root),
+    remove() {
+      scene.remove(model.root);
+      if (ring) scene.remove(ring);
+    },
     update(dt, time) {
       const f = fighter;
       model.root.position.set(f.x, f.y, f.z);
@@ -37,6 +48,13 @@ export function createFighterView(fighter, index, scene) {
       // Heroes blink while briefly safe after a hit or a return.
       model.root.visible = f.kind !== 'player' || f.down > 0 || f.safe === 0 || Math.floor(f.safe * 12) % 2 === 0;
       model.pose(f, dt, time);
+      if (!ring) return;
+      // Lies flat on the slope below.
+      const e = 0.6, h = land.height(f.x, f.z);
+      ring.visible = f.grounded && f.down === 0;
+      ring.position.set(f.x, f.y + 0.04, f.z);
+      ring.quaternion.setFromUnitVectors(UP, slope.set(0, 1, 0));
+      if (f.y < h + 0.1) ring.quaternion.setFromUnitVectors(UP, slope.set(land.height(f.x - e, f.z) - land.height(f.x + e, f.z), 2 * e, land.height(f.x, f.z - e) - land.height(f.x, f.z + e)).normalize());
     },
   };
 }

@@ -37,3 +37,8 @@ kbd.y { background: #f2b632; color: #2b2a24; }
 #fullscreen { position: fixed; top: 12px; right: 12px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #ffffffd9; color: inherit; font-size: 22px; cursor: pointer; }
 /* The fourth player's name starts beside the round map, not under it. */
 [data-players="4"] .view:nth-of-type(4) .tag { margin-left: calc(clamp(96px, 17vmin, 168px) / 2 - 4px); }
+
+.moves { position: absolute; bottom: 16%; left: 50%; display: flex; align-items: center; gap: 8px; width: max-content; max-width: 94%; margin: 0; padding: 7px 18px 7px 9px; border-radius: 99px; background: #fbf4e2; opacity: 0; transform: translateX(-50%); animation: arrive 6s ease-in-out; }
+.moves kbd:not(:first-child) { margin-left: 10px; }
+/* Below the name of the second player, which starts at the middle of the screen. */
+[data-players="2"] #join-hint, [data-players="3"] #join-hint { top: 64px; }
