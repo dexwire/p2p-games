@@ -1,16 +1,21 @@
 // The four player characters. Each one faces -Z with its feet at y = 0; +X is its right-hand side.
 // Every builder returns the kits for its moving parts, and createHero puts them on joints.
 import * as THREE from '../vendor/three.module.js';
-import { swingOf } from './sim.js';
+import { BOMB, DASH, ROLL, swingOf } from './sim.js';
 import { Kit, ball, box, cone, lathe, limb, plume, pointing, ring, rod, shell } from './kit.js';
 import { random } from './noise.js';
+import { bombKit } from './shots.js';
 
+// moves: what A, X and B do, shown on screen. The rules are in sim.js.
 export const HEROES = [
-  { name: 'Blinx', color: '#f0693c', build: blinx }, // kobold
-  { name: 'Sledge', color: '#b06cff', build: sledge }, // owlin
-  { name: 'Rang', color: '#d3cf45', build: rang }, // goblin
-  { name: 'Muddletop', color: '#3fc4b6', build: muddletop }, // gnome
+  { name: 'Blinx', color: '#f0693c', moves: ['Jump', 'Sword', 'Dash'], build: blinx }, // kobold
+  { name: 'Sledge', color: '#b06cff', moves: ['Jump, then fly', 'Hammer', 'Block'], build: sledge }, // owlin
+  { name: 'Rang', color: '#d3cf45', moves: ['Roll', 'Slingshot', 'Bomb'], build: rang }, // goblin
+  { name: 'Muddletop', color: '#3fc4b6', moves: ['Roll', 'Magic', 'Shield'], build: muddletop }, // gnome
 ];
+
+// Players keep their own colour, whichever hero they play. Two can play the same one.
+export const PLAYER_COLORS = HEROES.map((hero) => hero.color);
 
 const LEATHER = '#6b4329', DARK_LEATHER = '#432a1c', WOOD = '#8a5a34', STEEL = '#c3cbd6', IRON = '#9aa3b0', BRASS = '#d9a441', BRONZE = '#b8793c', BONE = '#efe3c8';
 
@@ -249,6 +254,9 @@ function sledge({ color }) {
 
 // ---------------------------------------------------------------- Rang the goblin
 
+// Where the tips of the slingshot are, from the hand that holds it.
+const FORK = { x: 0.15, z: -0.36 };
+
 function rang({ color }) {
   const SKIN = '#86ad7c', LIGHT = '#b9d3a0', DARK = '#5f8660', PINK = '#d98f7c', COAT = '#6b5a4a', COAT_LIGHT = '#94806a', SHIRT = '#6a4048', HAIR = '#d9c545';
   const rags = [COAT, '#5a5350', '#7a6652'];
@@ -319,32 +327,19 @@ function rang({ color }) {
     .add(ball(12, 8), LIGHT, { at: [0, -0.4, 0], scale: 0.075 });
   plumage(arm, [{ y: -0.24, rx: 0.095, rz: 0.095, count: 8, length: 0.12, width: 0.09, flare: 0.2 }], rags, { geometry: flatPlume, ragged: 0.5, top: COAT_LIGHT });
 
-  // Gnarled club
+  // Two bombs hang from his belt.
+  for (const [x, z] of [[0.25, 0.1], [0.27, -0.08]]) torso.add(ball(14, 10), '#3a3644', { at: [x, 0.47, z], scale: 0.075, finish: 'gloss' }).add(rod(0.024, 0.03, 0.03, 8), BRASS, { at: [x, 0.55, z], finish: 'metal' });
+
+  // Slingshot: a forked branch, bound with cord. The bands are drawn in pose().
   const weapon = new Kit()
-    .add(limb([[0, 0, 0.14], [0.01, 0.01, -0.18], [-0.01, 0.0, -0.48], [0.01, 0.01, -0.78]], [0.034, 0.042, 0.095, 0.12], 11), '#6b4630', { top: '#96683f' })
-    .add(ball(12, 8), '#6b4630', { at: [0.07, 0.05, -0.62], scale: [0.07, 0.07, 0.1], top: '#96683f' })
-    .add(ball(12, 8), '#5a3a28', { at: [-0.07, -0.04, -0.52], scale: [0.05, 0.05, 0.08] })
-    .add(ring(0.092, 0.022), IRON, { at: [0, 0.0, -0.44], finish: 'metal' })
-    .add(ring(0.04, 0.02), color, { at: [0, 0, -0.06], scale: [1, 1, 2.6] });
-  for (let i = 0; i < 12; i++) {
-    const a = i * 2.4;
-    weapon.add(cone(0.025, 0.08, 6), IRON, { at: [Math.cos(a) * 0.12, Math.sin(a) * 0.12, -0.55 - (i % 4) * 0.065], rot: [0, 0, a - Math.PI / 2], finish: 'metal' });
-  }
+    .add(limb([[0, 0, 0.2], [0.012, 0, 0.05], [0, 0, -0.12]], [0.04, 0.045, 0.05], 10), '#6b4630', { top: '#96683f' })
+    .add(limb([[0, 0, -0.08], [0.09, 0.01, -0.18], [FORK.x, 0, FORK.z]], [0.048, 0.04, 0.03], 9), '#7a5236', { top: '#a87848', mirror: true })
+    .add(ball(8, 6), '#a87848', { at: [FORK.x, 0, FORK.z], scale: 0.034, mirror: true })
+    .add(ring(0.048, 0.018), color, { at: [0, 0, 0.0], scale: [1, 1, 2.4] })
+    .add(ring(0.034, 0.013), DARK_LEATHER, { at: [FORK.x, 0, FORK.z + 0.05], scale: [1, 1, 1.8], mirror: true })
+    .add(cone(0.02, 0.07, 6), BONE, { at: [0.055, 0, -0.12], rot: [0, 0, -Math.PI / 2], mirror: true });
 
-  // Patched-up round shield
-  const shield = new Kit()
-    .add(rod(0.42, 0.42, 0.06, 28), WOOD, { rot: [Math.PI / 2, 0, 0], top: '#6b4630' })
-    .add(ring(0.42, 0.045), IRON, { finish: 'metal' })
-    .add(ring(0.29, 0.028), color, { at: [0, 0, -0.035] })
-    .add(ball(18, 10), IRON, { at: [0, 0, -0.04], scale: [0.14, 0.14, 0.09], finish: 'metal' })
-    .add(box(), '#a87848', { at: [0.17, 0.2, -0.045], rot: [0, 0, 0.6], scale: [0.24, 0.09, 0.025] });
-  for (const x of [-0.2, 0, 0.2]) shield.add(box(), '#5d3a21', { at: [x, 0, -0.035], scale: [0.012, 0.74, 0.012] });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    shield.add(ball(8, 6), STEEL, { at: [Math.cos(a) * 0.36, Math.sin(a) * 0.36, -0.045], scale: 0.026, finish: 'metal' });
-  }
-
-  return { size: 0.97, torso, head, headAt: [0, 1.29, -0.04], leg, legAt: [0.13, 0.47, 0], arm, armAt: [0.28, 0.99, 0], weapon, shield, hold: CLUB };
+  return { size: 0.97, torso, head, headAt: [0, 1.29, -0.04], leg, legAt: [0.13, 0.47, 0], arm, armAt: [0.28, 0.99, 0], weapon, hold: SLINGSHOT };
 }
 
 // ---------------------------------------------------------------- Muddletop the gnome
@@ -465,26 +460,30 @@ const swipes = (y, reach, left) => [
 const LONGSWORD = {
   idle: { x: 0.17, y: 0.68, z: -0.33, pitch: 1.05, yaw: -0.4, left: 0.2 },
   swings: [...swipes(0.82, 0.48, 0.2), { windup: { x: 0.25, y: 0.95, z: -0.3, pitch: 0.2, yaw: -1.2, left: 0.2 }, strike: { x: 0.02, y: 0.85, z: -0.55, pitch: 0, yaw: 0.1, left: 0.2 }, spin: 1 }],
-  block: { x: 0.4, y: 0.86, z: -0.42, pitch: 0.28, yaw: 1.42, left: -0.72 },
+  dash: { x: 0.12, y: 0.8, z: -0.6, pitch: 0.12, yaw: 0, left: 0.2 },
 };
 const WARHAMMER = {
   idle: { x: 0.33, y: 0.84, z: -0.34, pitch: 2.05, yaw: -0.45, left: 0.24 },
   swings: [...swipes(0.84, 0.5, 0.24), { windup: { x: 0.08, y: 1.5, z: -0.05, pitch: 2.6, yaw: 0, left: 0.24 }, strike: { x: 0.02, y: 0.66, z: -0.6, pitch: -0.45, yaw: 0, left: 0.24 }, twist: 0 }],
   block: { x: 0.36, y: 0.8, z: -0.48, pitch: 0.42, yaw: 1.35, left: -0.6 },
 };
-const CLUB = {
-  idle: { x: 0.44, y: 0.63, z: -0.2, pitch: 0.75, yaw: -0.3 },
-  swings: [...swipes(0.8, 0.42), { windup: { x: 0.3, y: 1.42, z: 0.05, pitch: 2.6, yaw: 0 }, strike: { x: 0.1, y: 0.62, z: -0.5, pitch: -0.5, yaw: 0.1 }, twist: 0.35 }],
-  block: { x: 0.46, y: 0.66, z: -0.12, pitch: 0.9, yaw: -0.3 },
+// Held upright in front, while the left hand pulls the pouch back.
+const drawn = { x: 0.1, y: 0.86, z: -0.52, pitch: 1.5, yaw: 0 };
+const SLINGSHOT = {
+  idle: { x: 0.34, y: 0.72, z: -0.34, pitch: 1.25, yaw: -0.25 },
+  swings: Array(3).fill({ windup: drawn, strike: { ...drawn, y: 0.9, pitch: 1.2 }, twist: -0.12 }),
 };
+// Points the crystal at the target with each spell.
+const spell = (x, yaw) => ({ windup: { x: 0.34, y: 0.86, z: -0.05, pitch: 1.35, yaw: 0 }, strike: { x, y: 0.88, z: -0.52, pitch: 0.42, yaw }, twist: 0.25 });
 const STAFF = {
   idle: { x: 0.44, y: 0.6, z: -0.22, pitch: 1.5, yaw: -0.2 },
-  swings: [...swipes(0.78, 0.42), { windup: { x: 0.3, y: 0.85, z: 0.12, pitch: 0.35, yaw: 0.1 }, strike: { x: 0.14, y: 0.85, z: -0.5, pitch: 0.02, yaw: 0.12 }, twist: 0.3 }],
+  swings: [spell(0.2, 0.3), spell(0.3, -0.25), { windup: { x: 0.26, y: 1.2, z: -0.1, pitch: 1.7, yaw: 0 }, strike: { x: 0.14, y: 0.95, z: -0.55, pitch: 0.55, yaw: 0.1 }, twist: 0.3 }],
   block: { x: 0.3, y: 1.12, z: -0.3, pitch: 1.5, yaw: 0 },
 };
 
 const ease = (from, to, dt, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));
 const DOWN = new THREE.Vector3(0, -1, 0);
+const UP = new THREE.Vector3(0, 1, 0);
 const ARM_LENGTH = 0.39;
 
 // Points an arm at a spot, stretching it a little if needed.
@@ -554,6 +553,55 @@ function createLightning() {
   });
 }
 
+// The bands and pouch of the slingshot, stretched between the fork and wherever the pouch is.
+function createBands() {
+  const group = new THREE.Group();
+  const band = new THREE.MeshStandardMaterial({ color: '#c9604a', roughness: 0.7 });
+  const bands = [-1, 1].map(() => new THREE.Mesh(rod(0.013, 0.013, 1, 6), band));
+  const pouch = new Kit().add(ball(12, 8), '#6b4329', { scale: [0.055, 0.045, 0.03] }).add(ball(10, 8), '#b9b2a4', { at: [0, 0, -0.03], scale: 0.036 }).build();
+  group.add(...bands, pouch);
+  const tip = new THREE.Vector3();
+  return {
+    group,
+    stretch(weapon, to) {
+      pouch.position.copy(to);
+      bands.forEach((mesh, i) => {
+        tip.set(i ? FORK.x : -FORK.x, 0, FORK.z).applyEuler(weapon.rotation).add(weapon.position);
+        mesh.position.copy(tip).add(to).multiplyScalar(0.5);
+        tip.sub(to);
+        mesh.scale.y = Math.max(0.01, tip.length());
+        mesh.quaternion.setFromUnitVectors(UP, tip.normalize());
+      });
+    },
+  };
+}
+
+// The streak of light behind a dash.
+function createStreak(color) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uPower: { value: 0 }, uColor: { value: new THREE.Color(color) } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform float uPower; uniform vec3 uColor;
+      void main() {
+        float across = abs(vUv.y - 0.5) * 2.0;
+        float lines = 0.55 + 0.45 * sin(vUv.y * 46.0);
+        float a = pow(1.0 - vUv.x, 1.6) * smoothstep(1.0, 0.3, across) * lines;
+        gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.9, 0.7), smoothstep(0.45, 0.0, across) * 0.7), a * uPower);
+      }`,
+  });
+  const group = new THREE.Group();
+  for (const turn of [0, Math.PI / 2, Math.PI / 4, -Math.PI / 4]) {
+    // Runs from the hero backwards.
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.3).translate(2.1, 0, 0).rotateY(-Math.PI / 2).rotateZ(turn), material);
+    plane.position.y = 0.8;
+    plane.frustumCulled = false;
+    group.add(plane);
+  }
+  group.visible = false;
+  return { group, power: material.uniforms.uPower };
+}
+
 // The bright arc a weapon leaves behind. A swipe sweeps across, the finisher has its own shape.
 function createTrail(color, index) {
   const group = new THREE.Group();
@@ -594,8 +642,8 @@ function createTrail(color, index) {
   };
   const sweep = band(-1.6, 1.6, 0.75, 1.95);
   const finish = index === 0 ? band(0, Math.PI * 2, 0.8, 2.4) : band(-1.5, 1.2, 0.7, 2);
-  // Overhead finishers cut downwards instead of across.
-  if (index === 1 || index === 2) finish.rotation.z = Math.PI / 2;
+  // Sledge's finisher cuts downwards instead of across.
+  if (index === 1) finish.rotation.z = Math.PI / 2;
   let fade = 0;
   return {
     group,
@@ -606,7 +654,7 @@ function createTrail(color, index) {
         uniforms.uHead.value = t * 1.1;
         uniforms.uFlip.value = combo === 1 ? 1 : 0;
         sweep.visible = combo < 2;
-        finish.visible = combo === 2 && index !== 3;
+        finish.visible = combo === 2;
         sweep.rotation.set(0.08, 0, combo ? -0.22 : 0.22);
       } else {
         fade = t < 0 ? 0 : Math.max(0, fade - dt * 7);
@@ -651,7 +699,6 @@ export function createHero(index) {
   const armL = joint(kits.arm, kits.armAt, body, true);
   const weapon = joint(kits.weapon, [0, 0, 0]);
   weapon.rotation.order = 'YXZ';
-  const shield = kits.shield && joint(kits.shield, [0, 0, 0]);
   const map = kits.map && joint(kits.map, [0, 0, 0]);
   const tail = kits.tail && joint(kits.tail, kits.tailAt);
   const wings = kits.wing && [joint(kits.wing, kits.wingAt), joint(kits.wing, kits.wingAt, body, true)];
@@ -660,18 +707,29 @@ export function createHero(index) {
   const bolts = kits.lightning && createLightning();
   bolts?.forEach((bolt) => { bolt.position.set(...kits.lightning); weapon.add(bolt); });
 
-  const trail = createTrail(hero.color, index);
-  root.add(trail.group);
+  const trail = index < 2 ? createTrail(hero.color, index) : null; // the others shoot
+  if (trail) root.add(trail.group);
+  const streak = index === 0 ? createStreak(hero.color) : null;
+  if (streak) root.add(streak.group);
+  const bands = index === 2 ? createBands() : null;
+  const bomb = index === 2 ? joint(bombKit(0.17), [0, 0, 0]) : null;
+  if (bands) body.add(bands.group);
+  const pouch = new THREE.Vector3(0, 0.9, -0.5);
   const { hold } = kits;
   const grip = { left: 0, ...hold.idle };
   const hand = new THREE.Vector3();
   const other = new THREE.Vector3();
+  const goalHand = new THREE.Vector3();
+  const goalPouch = new THREE.Vector3();
   let walk = 0;
   let stride = 0;
   let guard = 0;
   let air = 0;
   let flip = 0; // seconds left of the double-jump flip
   let airJumps = 1;
+  let glide = 0;
+  let dash = 0;
+  const axis = new THREE.Vector3();
   const FLIP = 0.45;
 
   return {
@@ -688,13 +746,27 @@ export function createHero(index) {
       airJumps = f.airJumps;
       flip = f.grounded ? 0 : Math.max(0, flip - dt);
       const turn = 1 - flip / FLIP;
-      // Sledge beats his wings instead of flipping, the gnome spins like a top.
+      // Blinx flips, Sledge beats his wings.
       middle.rotation.set(0, 0, 0);
-      if (flip > 0 && !wings) middle.rotation[dome ? 'y' : 'x'] = -Math.PI * 2 * turn * turn * (3 - 2 * turn);
+      if (flip > 0 && !wings) middle.rotation.x = -Math.PI * 2 * turn * turn * (3 - 2 * turn);
 
-      const tuck = flip > 0 && !wings && !dome ? 0.9 : 0;
+      // A roll tumbles over once, in the direction it goes.
+      const rolling = f.dash > 0 && index >= 2;
+      const curl = rolling ? Math.sin(Math.PI * Math.min(1, (f.dash / ROLL.time) * 1.15)) : 0;
+      middle.position.y = 0.8 * kits.size * (1 - curl * 0.35);
+      middle.scale.setScalar(kits.size * (1 - curl * 0.12));
+      if (rolling) {
+        const angle = Math.atan2(-f.dashX, -f.dashZ) - f.yaw;
+        axis.set(-Math.cos(angle), 0, Math.sin(angle));
+        middle.quaternion.setFromAxisAngle(axis, Math.PI * 2 * (1 - f.dash / ROLL.time));
+      }
+      dash = ease(dash, f.dash > 0 && !rolling ? 1 : 0, dt, f.dash > 0 ? 40 : 9);
+      glide = ease(glide, f.gliding && f.vy < 3 ? 1 : 0, dt, 7);
+
+      const tuck = (flip > 0 && !wings ? 0.9 : 0) + curl * 1.1;
       legs[0].rotation.x = step * 0.8 * stride + air * 0.6 + tuck;
-      legs[1].rotation.x = -step * 0.8 * stride - air * 0.4 + tuck * 2;
+      legs[1].rotation.x = -step * 0.8 * stride - air * 0.4 + tuck * (rolling ? 1 : 2);
+      for (const leg of legs) leg.rotation.x -= glide * 0.55 + dash * 0.7; // trailing behind
       const bob = Math.abs(Math.cos(walk)) * 0.05 * stride;
       body.rotation.z = step * 0.04 * stride;
       torso.scale.y = 1 + breathe * 0.012;
@@ -707,13 +779,13 @@ export function createHero(index) {
         body.rotation.x = t * t * 1.5;
         body.position.set(0, -0.8 + t * 0.24, 0);
       } else {
-        const lean = f.stun > 0 ? 0.35 : (-f.speed / 7) * 0.16;
+        const lean = f.stun > 0 ? 0.35 : (-f.speed / 7) * 0.16 - glide * 0.45 - dash * 0.6 - curl * 0.5;
         body.rotation.x = ease(body.rotation.x, lean, dt, 16);
         body.position.set(0, -0.8 + bob, 0);
       }
 
       // Weapon: carried, lifted, brought down, or held up to block.
-      let goal = f.blocking ? hold.block : hold.idle;
+      let goal = f.blocking ? hold.block : dash > 0.4 ? hold.dash : hold.idle;
       let rate = 16;
       let twist = 0;
       if (f.attackTime >= 0) {
@@ -723,9 +795,9 @@ export function createHero(index) {
         rate = t < 0 ? 38 : 26;
         [goal, twist] = t < 0 ? [swing.windup, -(swing.twist ?? 0)] : [swing.strike, swing.twist ?? 0];
         if (swing.spin && t >= 0 && t < 1) middle.rotation.y = Math.PI * 2 * t * (2 - t);
-        trail.show(f.combo, t, dt);
+        trail?.show(f.combo, t, dt);
       } else {
-        trail.show(f.combo, Infinity, dt);
+        trail?.show(f.combo, Infinity, dt);
       }
       for (const key in goal) grip[key] = ease(grip[key], goal[key], dt, rate);
       torso.rotation.y = ease(torso.rotation.y, twist, dt, rate);
@@ -736,11 +808,23 @@ export function createHero(index) {
       weapon.rotation.set(grip.pitch + step * 0.05 * stride * carried, grip.yaw, 0);
       reachFor(armR, hand);
 
-      if (shield) {
-        // Carried at the side, raised in front to block.
-        shield.position.set(-0.47 + guard * 0.37, 0.7 + guard * 0.14, -0.08 - guard * 0.44 + kick + step * 0.05 * stride);
-        shield.rotation.y = (Math.PI / 2) * (1 - guard);
-        other.set(shield.position.x + 0.05 * (1 - guard), shield.position.y, shield.position.z + 0.06 * guard);
+      if (bands) {
+        const pulling = f.attackTime >= 0 && f.attackTime < swingOf(f).windup;
+        const t = f.special / BOMB.throwTime;
+        // At rest the pouch hangs behind the fork. Let go, and it snaps back there.
+        goalPouch.set(0, -0.06, FORK.z + 0.02).applyEuler(weapon.rotation).add(hand);
+        if (pulling) goalPouch.set(-0.08, 0.98, -0.1);
+        pouch.lerp(goalPouch, 1 - Math.exp(-(pulling ? 24 : 60) * dt));
+        bands.stretch(weapon, pouch);
+        bomb.visible = t < 1;
+        if (t < 2.5) {
+          // Winds up over the shoulder, then lobs.
+          if (t < 1) goalHand.set(-0.34, 1.42, 0.16);
+          else goalHand.set(-0.2, 1.2, -0.5);
+        } else if (pulling) goalHand.copy(pouch);
+        else goalHand.set(-0.4, 0.62, -0.1 + step * 0.16 * stride);
+        other.lerp(goalHand, 1 - Math.exp(-26 * dt));
+        bomb.position.copy(other).y += 0.16;
       } else if (map) {
         // The free hand holds the map, and goes up when casting the dome.
         other.set(-0.4 + guard * 0.05, 0.6 + guard * 0.55, -0.2 + step * 0.1 * stride);
@@ -756,9 +840,14 @@ export function createHero(index) {
       wings?.forEach((wing, i) => {
         // Folded down the back on the ground, spread and beating in the air.
         const side = i ? -1 : 1;
-        const beat = Math.sin(time * 24) * (0.35 + (flip > 0 ? 0.5 : 0)) * air;
-        wing.rotation.set(0.12 * (1 - air), side * (-0.55 + air * 0.4), side * (-0.92 - breathe * 0.02 + air * 1.35 + beat));
+        const beat = (Math.sin(time * 24) * (0.35 + (flip > 0 ? 0.5 : 0)) * (1 - glide) + Math.sin(time * 3) * 0.08 * glide) * air;
+        wing.rotation.set(0.12 * (1 - air), side * (-0.55 + air * 0.4), side * (-0.92 - breathe * 0.02 + air * 1.35 + glide * 0.12 + beat));
       });
+      if (streak) {
+        streak.group.visible = dash > 0.03;
+        streak.power.value = dash * 0.9;
+        streak.group.scale.z = 0.25 + 0.75 * Math.min(1, 1 - f.dash / DASH.time + 0.1);
+      }
       if (dome) {
         const { mesh, uniforms } = dome;
         mesh.visible = guard > 0.02;

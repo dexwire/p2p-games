@@ -1,5 +1,5 @@
-// The small round map: the land seen from above, with an arrow for every hero.
-import { HEROES } from './heroes.js';
+// The small round map: the land seen from above, with an arrow for every player.
+import { PLAYER_COLORS } from './heroes.js';
 
 export function createMinimap(element, survey, radius) {
   const { colors, n, half } = survey;
@@ -24,7 +24,7 @@ export function createMinimap(element, survey, radius) {
           dots[i] = document.createElement('i');
           element.append(dots[i]);
         }
-        dots[i].style.background = HEROES[f.hero].color;
+        dots[i].style.background = PLAYER_COLORS[i];
         const at = (v) => `${(50 + (v / radius) * 50).toFixed(1)}%`;
         dots[i].style.left = at(f.x);
         dots[i].style.top = at(f.z);

@@ -8,9 +8,9 @@ const HUMAN = '#e8b48f', TAN = '#c98d63', DEEP = '#8a5a3c', GREEN = '#93b87a', S
 // hat: straw, cap, hood, bun, chef or none. ears: round, long or none. holds: what is in the right hand.
 const PEOPLE = [
   { say: 'Follow the west road to the Old Oakwood. The oaks there are giants!', skin: HUMAN, robe: '#4f7a8a', trim: '#e6d3a4', hat: 'hood', beard: '#d8d2c8', holds: 'cane', size: 1 },
-  { say: 'Hold B to block. The closest rock monster will come for YOU!', skin: DEEP, robe: '#8a4a3a', trim: '#c9c0b0', hat: 'none', hair: '#2f221c', holds: 'hammer', apron: LEATHER, size: 1.08 },
+  { say: 'Sledge and Muddletop can block with B. The monster will come for YOU!', skin: DEEP, robe: '#8a4a3a', trim: '#c9c0b0', hat: 'none', hair: '#2f221c', holds: 'hammer', apron: LEATHER, size: 1.08 },
   { say: 'Fresh bread! You will need it on Frostpeak. Brrr!', skin: TAN, robe: '#e0d2b8', trim: '#c4703c', hat: 'chef', holds: 'bread', apron: '#fbf4e2', size: 1.02 },
-  { say: 'Press A twice to jump extra high. I can do it too! Almost.', skin: GREEN, robe: '#c9a03c', trim: '#6f4a8a', hat: 'none', hair: '#4a6b2e', ears: 'long', size: 0.72 },
+  { say: 'Sledge can fly! Press A, then A again. I can do it too! Almost.', skin: GREEN, robe: '#c9a03c', trim: '#6f4a8a', hat: 'none', hair: '#4a6b2e', ears: 'long', size: 0.72 },
   { say: 'My carrots! Mind the garden, please.', skin: HUMAN, robe: '#6b8a3f', trim: '#a8743c', hat: 'straw', holds: 'fork', size: 1 },
   { say: 'Red rivers run down Cinder Mountain. Do not touch the lava!', skin: SCALY, robe: '#7a4a6a', trim: '#e8a84a', hat: 'none', ears: 'horns', size: 0.86 },
   { say: 'Rock monsters never come in here. They do not like the bell.', skin: TAN, robe: '#54699a', trim: '#d9d2c0', hat: 'cap', holds: 'cane', size: 1.05, beard: '#6b4a34' },

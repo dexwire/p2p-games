@@ -4,7 +4,7 @@ import { createLand, placeAt, PLACES } from './land.js';
 import { createMinimap } from './minimap.js';
 import { pollInputs } from './input.js';
 import { createChaseCamera, createFighterView, createRenderer, createStage } from './scene.js';
-import { HEROES } from './heroes.js';
+import { HEROES, PLAYER_COLORS } from './heroes.js';
 import { splitScreen } from './layout.js';
 
 const land = createLand();
@@ -12,10 +12,10 @@ const MAX_PLAYERS = land.spawns.length;
 const debug = new URLSearchParams(location.search).has('debug');
 
 const renderer = createRenderer(document.querySelector('#game'));
-const { scene, environment, effects } = createStage(renderer, land);
+const { scene, environment, effects, shots } = createStage(renderer, land);
 const world = createWorld(land);
 const minimap = createMinimap(document.querySelector('#map'), environment.survey, land.radius + 4);
-const views = world.fighters.map((f, i) => createFighterView(f, i, scene));
+const views = world.fighters.map((f, i) => createFighterView(f, i, scene, land));
 
 // The heroes line up behind the title until someone joins.
 let lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i), i, scene));
@@ -29,34 +29,30 @@ const joinHint = document.querySelector('#join-hint');
 function createHud(index) {
   const el = document.createElement('div');
   el.className = 'view';
-  el.innerHTML = '<div class="tag"><b></b><span class="hearts"></span></div><p class="place" hidden></p><p class="lost" hidden>Controller lost. Turn it on and press A.</p><pre hidden></pre>';
+  el.innerHTML = '<div class="tag"><b></b><span class="hearts"></span></div><p class="place" hidden></p><p class="moves"></p><p class="lost" hidden>Controller lost. Turn it on and press A.</p><pre hidden></pre>';
   el.querySelector('pre').hidden = !debug;
   hudRoot.append(el);
-  return { el, name: el.querySelector('b'), hearts: el.querySelector('.hearts'), lost: el.querySelector('.lost'), pre: el.querySelector('pre'), place: el.querySelector('.place'), placeName: 'village' };
-}
-
-// The next hero that nobody else is playing, or -1 when all are taken.
-function nextHero(current) {
-  for (let i = 1; i <= HEROES.length; i++) {
-    const hero = (current + i) % HEROES.length;
-    if (!players.some((p) => p.fighter.hero === hero)) return hero;
-  }
-  return -1;
+  return { el, name: el.querySelector('b'), hearts: el.querySelector('.hearts'), lost: el.querySelector('.lost'), pre: el.querySelector('pre'), moves: el.querySelector('.moves'), place: el.querySelector('.place'), placeName: 'village' };
 }
 
 function showHero({ fighter, hud }, index) {
-  hud.el.style.setProperty('--player', HEROES[fighter.hero].color);
+  hud.el.style.setProperty('--player', PLAYER_COLORS[index]);
   hud.name.textContent = `P${index + 1} ${HEROES[fighter.hero].name}`;
+  // What the buttons do for this hero, for a few seconds.
+  const [a, x, b] = HEROES[fighter.hero].moves;
+  const fresh = hud.moves.cloneNode();
+  fresh.innerHTML = `<kbd class="a">A</kbd> ${a} <kbd class="x">X</kbd> ${x} <kbd class="b">B</kbd> ${b}`;
+  hud.moves.replaceWith(fresh); // a new element starts its fade again
+  hud.moves = fresh;
 }
 
 function swapHero(player, index) {
   const { fighter } = player;
-  const hero = nextHero(fighter.hero);
-  if (hero < 0 || fighter.down > 0) return;
-  changeHero(fighter, hero, world.events);
+  if (fighter.down > 0) return;
+  changeHero(fighter, (fighter.hero + 1) % HEROES.length, world.events);
   const at = world.fighters.indexOf(fighter);
   views[at].remove();
-  views[at] = createFighterView(fighter, index, scene);
+  views[at] = createFighterView(fighter, index, scene, land);
   showHero(player, index);
 }
 
@@ -69,9 +65,10 @@ function join(device, inputs) {
   }
   if (players.length >= MAX_PLAYERS) return;
   const index = players.length;
-  const fighter = createFighter('player', land.spawns[index], nextHero(index - 1));
+  const fighter = createFighter('player', land.spawns[index], index);
+  fighter.player = index;
   world.fighters.push(fighter);
-  views.push(createFighterView(fighter, index, scene));
+  views.push(createFighterView(fighter, index, scene, land));
   players.push({ device, fighter, chase: createChaseCamera(fighter, land), hud: createHud(index) });
   showHero(players[index], index);
   title.hidden = true;
@@ -161,12 +158,13 @@ function update(dt, seconds) {
 
   for (const event of world.events) {
     effects.play(event);
-    if (event.type === 'slam') players.forEach((p) => p.chase.bump(event.x, event.z));
+    if (event.type === 'slam' || event.type === 'boom') players.forEach((p) => p.chase.bump(event.x, event.z));
   }
   world.events.length = 0;
 
   views.forEach((v) => v.update(dt, seconds));
   lineup.forEach((v) => v.update(dt, seconds));
+  shots.update(world.shots, seconds);
   effects.update(dt);
   environment.update(seconds);
   for (const p of players) updateHud(p, inputs.get(p.device));
@@ -188,7 +186,7 @@ function updateHud({ fighter: f, hud }, input) {
   }
   if (!debug) return;
   const n = (v) => v.toFixed(2);
-  const state = f.down > 0 ? 'down' : f.stun > 0 ? 'stunned' : f.attackTime >= 0 ? 'attack' : f.blocking ? 'block' : f.grounded ? 'ground' : 'air';
+  const state = f.down > 0 ? 'down' : f.stun > 0 ? 'stunned' : f.dash > 0 ? 'dash' : f.gliding ? 'glide' : f.attackTime >= 0 ? 'attack' : f.blocking ? 'block' : f.grounded ? 'ground' : 'air';
   hud.pre.textContent = [
     input?.name ?? 'no input',
     `stick ${n(input?.x ?? 0)} ${n(input?.y ?? 0)}`,

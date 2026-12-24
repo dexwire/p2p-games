@@ -1,7 +1,7 @@
 // Short-lived bits: stone chips, dust puffs and sparks.
 import * as THREE from '../vendor/three.module.js';
-import { boulder } from './kit.js';
-import { HEROES } from './heroes.js';
+import { boulder, softEdge } from './kit.js';
+import { HEROES, PLAYER_COLORS } from './heroes.js';
 
 class Pool {
   #next = 0;
@@ -62,8 +62,10 @@ class Pool {
 
 export function createEffects(scene) {
   const chips = new Pool(scene, boulder(3, 0, 0.5), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), 160);
-  const dust = new Pool(scene, new THREE.IcosahedronGeometry(1, 2), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.5, depthWrite: false }), 140);
-  const sparks = new Pool(scene, new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 120);
+  const dust = new Pool(scene, new THREE.IcosahedronGeometry(1, 2), softEdge(new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.7, depthWrite: false })), 140);
+  const sparks = new Pool(scene, new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 320);
+  const flashes = new Pool(scene, new THREE.IcosahedronGeometry(1, 3), softEdge(new THREE.MeshLambertMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), 12);
+  const flash = (at, size, life, color) => flashes.add({ ...at, floor: -100, vx: 0, vy: 0, vz: 0, size, life, gravity: 0, grow: 0.8, color });
 
   // count pieces flying out from a point. speed is outward, up is upward.
   const burst = (pool, count, at, { speed, up, size, life, spread = 0.2, colors, ...rest }) => {
@@ -79,6 +81,7 @@ export function createEffects(scene) {
       });
     }
   };
+  const MAGIC = ['#7ff0ff', '#3fc4b6', '#ffffff'];
   const DUST = ['#d8c6a0', '#c9b48a'];
   const STONE = ['#8a8378', '#a39a88', '#6e6860'];
   const puff = (at, count, speed, size) => burst(dust, count, at, { speed, up: 0.8, size, life: 0.7, gravity: 0, drag: 3.5, grow: 1.2, colors: DUST });
@@ -107,12 +110,26 @@ export function createEffects(scene) {
         if (hero === 1) {
           burst(sparks, 34, ahead(1.3, 0.3), { speed: 9, up: 4, size: 0.1, life: 0.45, gravity: 5, colors: [color, '#f0dcff', '#ffffff'] });
           puff(ahead(1.3, 0.15), 16, 5, 0.26);
-        } else if (hero === 2) {
-          puff(ahead(1.2, 0.15), 14, 4, 0.24);
-          burst(chips, 9, ahead(1.2, 0.2), { speed: 3, up: 4, size: 0.08, life: 0.8, gravity: 16, colors: STONE });
-        } else if (hero === 3) {
-          for (let d = 1; d <= 5; d += 0.5) burst(sparks, 5, ahead(d, 0.95), { speed: 1.2, up: 0.8, size: 0.13, life: 0.4, spread: 0.1 + d * 0.07, gravity: 0, colors: [color, '#d6fbff', '#ffffff'] });
         }
+      }
+      if (event.type === 'roll') puff(at, 9, 2.6, 0.16);
+      if (event.type === 'dash') {
+        puff(at, 12, 3.2, 0.2);
+        burst(sparks, 16, { x: at.x, y: at.y + 0.8, z: at.z }, { speed: 3, up: 1.5, size: 0.08, life: 0.35, gravity: 2, colors: [HEROES[event.fighter.hero].color, '#ffd36b'] });
+      }
+      if (event.type === 'shoot' && event.shot === 'magic') {
+        flash({ x: at.x, y: at.y, z: at.z }, 0.28, 0.16, '#7ff0ff');
+        burst(sparks, 7, at, { speed: 2, up: 1, size: 0.06, life: 0.3, gravity: 0, colors: MAGIC });
+      }
+      if (event.type === 'fizzle') {
+        if (event.shot === 'magic') burst(sparks, 9, at, { speed: 2.4, up: 1.2, size: 0.07, life: 0.35, gravity: 1, colors: MAGIC });
+        else burst(chips, 4, at, { speed: 1.6, up: 2, size: 0.05, life: 0.5, gravity: 14, floor: at.y - 0.3, colors: STONE });
+      }
+      if (event.type === 'boom') {
+        flash({ x: at.x, y: at.y + 0.3, z: at.z }, 1.7, 0.2, '#ffc45c');
+        burst(sparks, 44, at, { speed: 8, up: 6, size: 0.13, life: 0.55, gravity: 9, colors: ['#ff7a1c', '#ffd36b', '#fff3cf'] });
+        burst(dust, 20, at, { speed: 4.5, up: 2.4, size: 0.5, life: 0.9, gravity: 0, drag: 3, grow: 1.1, colors: ['#5c5148', '#83705c', '#b59a72'] });
+        burst(chips, 10, at, { speed: 4, up: 6, size: 0.08, life: 0.9, gravity: 16, colors: STONE });
       }
       if (event.type === 'burn') {
         burst(sparks, 26, at, { speed: 3, up: 6, size: 0.09, life: 0.6, gravity: 10, colors: ['#ff7a1c', '#ffd36b', '#ff4a1c'] });
@@ -122,7 +139,7 @@ export function createEffects(scene) {
         burst(sparks, 12, at, { speed: 5, up: 2.5, size: 0.075, life: 0.3, gravity: 4, colors: event.by.kind === 'player' ? [HEROES[event.by.hero].color, '#ffffff', '#ffd36b'] : ['#ffd36b', '#fff3cf', '#ff9a3c'] });
         if (event.kind === 'rock') burst(chips, 8, at, { speed: 3.5, up: 4, size: 0.1, life: 0.8, gravity: 16, colors: STONE });
       }
-      if (event.type === 'taunt') burst(sparks, 14, { x: at.x, y: at.y + 3.2, z: at.z }, { speed: 2.5, up: 1.5, size: 0.08, life: 0.45, gravity: 2, colors: [HEROES[event.by.hero].color, '#ffffff'] });
+      if (event.type === 'taunt') burst(sparks, 14, { x: at.x, y: at.y + 3.2, z: at.z }, { speed: 2.5, up: 1.5, size: 0.08, life: 0.45, gravity: 2, colors: [PLAYER_COLORS[event.by.player ?? 0], '#ffffff'] });
       if (event.type === 'block') burst(sparks, 26, at, { speed: 7, up: 3, size: 0.085, life: 0.4, gravity: 6, colors: ['#bfeaff', '#ffffff', '#ffd36b'] });
       if (event.type === 'down' || event.type === 'return') {
         const big = event.kind === 'rock';
@@ -130,7 +147,19 @@ export function createEffects(scene) {
         if (big) burst(chips, 26, { x: at.x, y: at.y + 1.3, floor: at.y, z: at.z }, { speed: 4, up: 5, size: 0.17, life: 1.3, spread: 0.7, gravity: 16, colors: STONE });
       }
     },
+    /** Leaves a little something behind each flying shot. Call once per frame. */
+    trail({ kind, x, y, z, vx, vy, vz }) {
+      const still = { gravity: 0, floor: -100, vx: 0, vy: 0, vz: 0 };
+      // Two along the way, so that fast shots leave a line rather than dots.
+      for (const back of [0, 0.5 / 60]) {
+        const at = { x: x - vx * back, y: y - vy * back, z: z - vz * back };
+        if (kind === 'stone') sparks.add({ ...still, ...at, size: 0.05, life: 0.16, color: '#d3cf45' });
+        else if (kind === 'magic') sparks.add({ ...still, ...at, size: 0.085, life: 0.28, vy: 0.3, color: Math.random() < 0.3 ? '#ffffff' : '#3fc4b6' });
+      }
+      if (kind === 'bomb') sparks.add({ ...still, x, y: y + 0.35, z, vx: Math.random() - 0.5, vy: 1.5, vz: Math.random() - 0.5, gravity: 5, size: 0.06, life: 0.3, color: '#ffb13c' });
+    },
     update(dt) {
+      flashes.update(dt);
       chips.update(dt);
       dust.update(dt);
       sparks.update(dt);

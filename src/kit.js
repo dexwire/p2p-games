@@ -14,6 +14,17 @@ export const FINISH = {
   glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
 };
 
+/** Makes a ball fade out towards its edge, so it has no outline: smoke, dust, flashes. Needs a Lambert material. */
+export function softEdge(material) {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
+      diffuseColor.a *= facing * facing;
+      #include <opaque_fragment>`);
+  };
+  return material;
+}
+
 export const ball = (w = 24, h = 16) => new THREE.SphereGeometry(1, w, h);
 export const box = () => new THREE.BoxGeometry(1, 1, 1);
 export const cone = (radius, height, sides = 10) => new THREE.ConeGeometry(radius, height, sides);

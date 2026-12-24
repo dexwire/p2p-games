@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeHero, COMBOS, createFighter, createWorld, edgeOf, step, STATS, TUNING } from '../src/sim.js';
+import { changeHero, BOMB, COMBOS, createFighter, createWorld, edgeOf, step, STATS, TUNING } from '../src/sim.js';
 import { createLand, Land, PATHS } from '../src/land.js';
 import { splitScreen } from '../src/layout.js';
 
 const idle = { x: 0, y: 0, jump: false, attack: false, block: false };
-const player = (x, z, yaw = 0) => createFighter('player', { x, z, yaw });
+const [BLINX, SLEDGE, RANG, MUDDLETOP] = [0, 1, 2, 3];
+const player = (x, z, yaw = 0, hero = BLINX) => createFighter('player', { x, z, yaw }, hero);
 
 // A small flat field with two steps in the middle and a turned wall.
 const field = new Land({ colliders: [
@@ -17,8 +18,9 @@ const real = createLand();
 
 function run(fighters, inputs, seconds, land = field) {
   const map = new Map(fighters.map((f, i) => [f, { ...idle, ...inputs[i] }]));
+  const world = { fighters, events: [], shots: [], land };
   for (let t = 0; t < Math.round(seconds * 60); t++) {
-    step({ fighters, events: [], land }, map, 1 / 60);
+    step(world, map, 1 / 60);
     for (const [f, s] of map) map.set(f, { ...s, jump: false, attack: false });
   }
 }
@@ -103,7 +105,7 @@ test('players cannot hurt each other', () => {
 
 test('a slam costs a heart; blocking it saves the heart and dazes the monster', () => {
   for (const block of [false, true]) {
-    const [r, p] = [rock(5, 11, Math.PI), player(5, 13)];
+    const [r, p] = [rock(5, 11, Math.PI), player(5, 13, 0, SLEDGE)];
     run([r, p], [{}, { block }], 1.0);
     assert.equal(p.hearts, STATS.player.hearts - (block ? 0 : 1));
     assert.equal(r.stun > 0, block);
@@ -111,20 +113,20 @@ test('a slam costs a heart; blocking it saves the heart and dazes the monster', 
 });
 
 test('blocking does not help against a slam from behind', () => {
-  const [r, p] = [rock(5, 11, Math.PI), player(5, 13, Math.PI)];
+  const [r, p] = [rock(5, 11, Math.PI), player(5, 13, Math.PI, SLEDGE)];
   run([r, p], [{}, { block: true }], ONE_SLAM);
   assert.equal(p.hearts, STATS.player.hearts - 1);
 });
 
 test('the dome of the gnome also stops a slam from behind', () => {
-  const [r, p] = [rock(5, 11, Math.PI), createFighter('player', { x: 5, z: 13, yaw: Math.PI }, 3)];
+  const [r, p] = [rock(5, 11, Math.PI), player(5, 13, Math.PI, MUDDLETOP)];
   run([r, p], [{}, { block: true }], ONE_SLAM);
   assert.equal(p.hearts, STATS.player.hearts);
 });
 
 test('blocking draws only the closest monster, away from a nearer player', () => {
   const [near, far] = [rock(0, 6), rock(0, -6)];
-  const [friend, blocker] = [player(3, 6), player(-6, 7)];
+  const [friend, blocker] = [player(3, 6), player(-6, 7, 0, SLEDGE)];
   run([near, far, friend, blocker], [{}, {}, {}, {}], 0.1);
   assert.equal(near.taunter, null);
   run([near, far, friend, blocker], [{}, {}, {}, { block: true }], 0.5);
@@ -140,7 +142,7 @@ test('blocking draws only the closest monster, away from a nearer player', () =>
 
 test('the latest block wins, and a fallen monster passes the pull to the next', () => {
   const [a, b] = [rock(0, 6), rock(0, -8)];
-  const [p, q] = [player(-6, 7), player(6, 7)];
+  const [p, q] = [player(-6, 7, 0, SLEDGE), player(6, 7, 0, SLEDGE)];
   run([a, b, p, q], [{}, {}, { block: true }, {}], 0.2);
   run([a, b, p, q], [{}, {}, { block: true }, { block: true }], 0.2);
   assert.equal(a.taunter, q);
@@ -185,23 +187,89 @@ test('screen splits side by side when wide, stacked when tall, quarters for 3 an
   assert.deepEqual(splitScreen(4, 100, 60)[3], { x: 50, y: 30, w: 50, h: 30 });
 });
 
-test('every hero has a three-swing combo that ends in a stronger finisher', () => {
+test('every hero has a three-part combo that ends in a stronger finisher', () => {
   for (let hero = 0; hero < 4; hero++) {
-    const p = createFighter('player', { x: 5, z: 13, yaw: 0 }, hero);
+    const p = player(5, 13, 0, hero);
     const seen = [];
     const hits = [];
+    const target = rock(p.x, p.z - 1.9);
+    target.hearts = 100;
+    const world = { fighters: [p, target], events: [], shots: [], land: field };
     for (let i = 0; i < 100; i++) {
       // Tapping quickly is enough. The target is put back in front each time.
-      const r = rock(p.x, p.z - 1.9);
-      p.hitThisSwing.clear();
-      const world = { fighters: [p, r], events: [], land: field };
+      Object.assign(target, { x: p.x, z: p.z - 1.9, stun: 9, safe: 0 });
+      const before = target.hearts;
       step(world, new Map([[p, { ...idle, attack: i % 8 === 0 }]]), 1 / 60);
       if (seen.at(-1) !== p.combo) seen.push(p.combo);
-      if (r.hearts < STATS.rock.hearts) hits[p.combo] = STATS.rock.hearts - r.hearts;
+      if (seen.length <= 3) hits[p.combo] = (hits[p.combo] ?? 0) + before - target.hearts;
     }
     assert.deepEqual(seen.slice(0, 3), [0, 1, 2]);
-    assert.deepEqual(hits, COMBOS[hero].map((swing) => swing.hurts));
+    assert.deepEqual(hits, COMBOS[hero].map((swing) => swing.hurts * (swing.fan?.length ?? 1)));
   }
+});
+
+test('slingshot and magic balls find a monster ahead, and the monster comes for the shooter', () => {
+  for (const hero of [RANG, MUDDLETOP]) {
+    // Well off to the side, and out of its sight.
+    const [p, r] = [player(8, 9, 0, hero), rock(13, -2)];
+    run([p, r], [{ attack: true }], 1.4);
+    assert.equal(r.hearts, STATS.rock.hearts - 1);
+    assert.equal(r.taunter, p);
+  }
+});
+
+test('shots ignore monsters behind the hero and never hurt friends', () => {
+  const [p, r, friend] = [player(9, 0, 0, RANG), rock(9, 10), player(9, -3)];
+  run([p, r, friend], [{ attack: true }], 1.4);
+  assert.equal(r.hearts, STATS.rock.hearts);
+  assert.equal(friend.hearts, STATS.player.hearts);
+});
+
+test('a bomb flies in an arc and hurts every monster near the blast', () => {
+  const [p, a, b, far] = [player(9, 9, 0, RANG), rock(9, 0), rock(11.5, 0), rock(9, -9)];
+  run([p, a, b, far], [{ block: true }], BOMB.flight + 0.3);
+  assert.deepEqual([a, b, far].map((r) => r.hearts), [3, 3, 6]);
+  // Holding the button does not throw another.
+  assert.equal(p.hearts, STATS.player.hearts);
+});
+
+test('Rang and Muddletop roll where the stick points, and nothing hurts them on the way', () => {
+  for (const hero of [RANG, MUDDLETOP]) {
+    const p = player(9, 9, 0, hero);
+    run([p], [{ jump: true }], 0.5);
+    assert.ok(p.z < 5 && p.y === 0 && p.yaw === 0);
+    const back = player(9, 0, 0, hero);
+    run([back], [{ jump: true, y: 1 }], 0.4);
+    assert.ok(back.z > 5);
+  }
+  const [r, p] = [rock(9, 7, Math.PI), player(9, 9, 0, RANG)];
+  r.attackTime = STATS.rock.windup - 0.05; // about to land
+  run([r, p], [{}, { jump: true }], 0.3);
+  assert.equal(p.hearts, STATS.player.hearts);
+});
+
+test('Blinx dashes through a monster and cuts it once', () => {
+  const [p, r] = [player(9, 9), rock(9, 6)];
+  run([p, r], [{ block: true }], 0.4);
+  assert.ok(p.z < 5);
+  assert.equal(r.hearts, STATS.rock.hearts - 2);
+  assert.equal(p.hearts, STATS.player.hearts);
+});
+
+test('Sledge flies high on the second jump and comes down slowly; a third press folds the wings', () => {
+  const fly = (fold) => {
+    const p = player(9, 9, 0, SLEDGE);
+    run([p], [{ jump: true }], 0.3);
+    run([p], [{ jump: true }], 0.7);
+    const top = p.y;
+    if (fold) run([p], [{ jump: true }], 0.1);
+    let seconds = 0;
+    for (; !p.grounded && seconds < 10; seconds += 0.1) run([p], [{}], 0.1);
+    return { top, seconds };
+  };
+  assert.ok(fly(false).top > 5);
+  assert.ok(fly(false).seconds > 2);
+  assert.ok(fly(true).seconds < 1);
 });
 
 test('waiting too long starts the combo again', () => {
@@ -273,7 +341,7 @@ test('nobody starts inside something', () => {
 test('monsters leave a hero in the village alone and cannot walk in', () => {
   const { r } = real.village;
   const monster = createFighter('rock', { x: r + 3, z: 0, yaw: Math.PI / 2, biome: 'forest' });
-  const p = player(r - 2, 0);
+  const p = player(r - 2, 0, 0, SLEDGE);
   run([monster, p], [{}, { block: true }], 6, real);
   assert.ok(Math.hypot(monster.x, monster.z) >= r + 1);
   assert.equal(p.hearts, STATS.player.hearts);

@@ -1,7 +1,7 @@
 // Draws the land that land.js lays out: ground, plants, lava, sky and weather.
 import * as THREE from '../vendor/three.module.js';
 import { biomes, pathDistance } from './land.js';
-import { FINISH, ball, Kit, plume, rod } from './kit.js';
+import { FINISH, ball, Kit, plume, rod, softEdge } from './kit.js';
 import { mix, noise, random, smooth } from './noise.js';
 import { PROPS, windmillSails } from './props.js';
 
@@ -436,14 +436,7 @@ function createIce({ ice }) {
 function createSmoke(land) {
   const COUNT = 18;
   const crater = land.pools[0];
-  const material = new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.6, depthWrite: false });
-  // Each puff fades out towards its edge, so it has no outline.
-  material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
-      diffuseColor.a *= facing * facing;
-      #include <opaque_fragment>`);
-  };
+  const material = softEdge(new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.6, depthWrite: false }));
   const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), material, COUNT);
   mesh.frustumCulled = false;
   const m = new THREE.Object3D();
