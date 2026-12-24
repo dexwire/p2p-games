@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createFighter, step, STATS, ARENA_HALF } from '../src/sim.js';
+import { createFighter, step, STATS, TUNING, ARENA_HALF } from '../src/sim.js';
 import { splitScreen } from '../src/layout.js';
 
 const idle = { x: 0, y: 0, jump: false, attack: false, block: false };
@@ -111,6 +111,36 @@ test('the dome of the gnome also stops a slam from behind', () => {
   const [r, p] = [rock(5, 11, Math.PI), createFighter('player', { x: 5, z: 13, yaw: Math.PI }, 3)];
   run([r, p], [{}, { block: true }], ONE_SLAM);
   assert.equal(p.hearts, STATS.player.hearts);
+});
+
+test('blocking draws only the closest monster, away from a nearer player', () => {
+  const [near, far] = [rock(0, 6), rock(0, -6)];
+  const [friend, blocker] = [player(3, 6), player(-6, 7)];
+  run([near, far, friend, blocker], [{}, {}, {}, {}], 0.1);
+  assert.equal(near.taunter, null);
+  run([near, far, friend, blocker], [{}, {}, {}, { block: true }], 0.5);
+  assert.equal(near.taunter, blocker);
+  assert.equal(far.taunter, null);
+  const before = near.x;
+  run([near, far, friend, blocker], [{}, {}, {}, { block: true }], 1);
+  assert.ok(near.x < before - 0.5);
+  // It loses interest a while after the block ends.
+  run([near, far, friend, blocker], [{}, {}, {}, {}], TUNING.tauntTime + 0.1);
+  assert.equal(near.taunter, null);
+});
+
+test('the latest block wins, and a fallen monster passes the pull to the next', () => {
+  const [a, b] = [rock(0, 6), rock(0, -8)];
+  const [p, q] = [player(-6, 7), player(6, 7)];
+  run([a, b, p, q], [{}, {}, { block: true }, {}], 0.2);
+  run([a, b, p, q], [{}, {}, { block: true }, { block: true }], 0.2);
+  assert.equal(a.taunter, q);
+  a.down = 6;
+  run([a, b, p, q], [{}, {}, {}, { block: true }], 0.1);
+  assert.equal(b.taunter, null); // out of range
+  b.z = 0;
+  run([a, b, p, q], [{}, {}, {}, { block: true }], 0.1);
+  assert.equal(b.taunter, q);
 });
 
 test('rock monsters come after a player nearby, and go home when nobody is near', () => {

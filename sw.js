@@ -1,7 +1,7 @@
 // Network first, so a new version shows up on the next load. The cache is only for playing offline.
 // Bump the number when FILES changes. The prefix keeps this apart from other sites on the same origin.
 const PREFIX = 'bonk-buddies-';
-const CACHE = `${PREFIX}3`;
+const CACHE = `${PREFIX}4`;
 const FILES = [
   './', './index.html', './style.css', './manifest.webmanifest',
   './src/main.js', './src/sim.js', './src/input.js', './src/scene.js', './src/layout.js',
