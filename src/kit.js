@@ -37,7 +37,7 @@ export const FINISH = {
   metal: std({ roughness: 0.34, metalness: 0.85 }),
   gloss: std({ roughness: 0.12 }),
   stone: std({ roughness: 0.93, flatShading: true }),
-  glow: new THREE.MeshBasicMaterial({ vertexColors: true }),
+  glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
 };
 
 export const ball = (w = 24, h = 16) => new THREE.SphereGeometry(1, w, h);
@@ -94,6 +94,35 @@ export function limb(points, radii, sides = 12) {
   return g;
 }
 
+/**
+ * A pointed leaf shape for feathers, scales and torn cloth. It hangs from the origin down to y = -1,
+ * is 1 wide, and faces -Z. curl bends the tip forward. Needs the cloth finish, as it has no back.
+ */
+export function plume(curl = 0.12) {
+  const rows = [[0, 0.3], [0.2, 0.43], [0.45, 0.5], [0.72, 0.38], [0.9, 0.17], [1, 0]];
+  const positions = [];
+  const index = [];
+  rows.forEach(([t, w], i) => {
+    const z = -curl * t * t;
+    positions.push(-w, -t, z + 0.06, 0, -t, z - 0.1 * (1 - t), w, -t, z + 0.06);
+    if (i === 0) return;
+    const a = (i - 1) * 3, b = i * 3;
+    for (const k of [0, 1]) index.push(a + k, a + k + 1, b + k, a + k + 1, b + k + 1, b + k);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setIndex(index);
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Rotation that points the Y axis of a shape along the direction [x, y, z]. */
+export function pointing(x, y, z) {
+  const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(x, y, z).normalize());
+  const e = new THREE.Euler().setFromQuaternion(q);
+  return [e.x, e.y, e.z];
+}
+
 /** A lumpy boulder. Flat faces come from the stone finish. */
 export function boulder(seed, detail = 2, lumpiness = 0.35) {
   const g = new THREE.IcosahedronGeometry(1, detail);
@@ -132,10 +161,10 @@ export class Kit {
    * paint(position, normal, color): changes the colour per point, after placement.
    * mirror: also add a copy on the other side.
    */
-  add(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], scale = 1, top, paint, finish = 'matte', mirror = false } = {}) {
+  add(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], order = 'XYZ', scale = 1, top, paint, finish = 'matte', mirror = false } = {}) {
     const s = Array.isArray(scale) ? scale : [scale, scale, scale];
     const matrix = new THREE.Matrix4().compose(
-      new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3(...s));
+      new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot, order)), new THREE.Vector3(...s));
     this.#append(geometry, color, matrix, top, paint, finish);
     if (mirror) this.#append(geometry, color, matrix.clone().premultiply(new THREE.Matrix4().makeScale(-1, 1, 1)), top, paint, finish);
     return this;

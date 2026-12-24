@@ -7,6 +7,7 @@ export const TUNING = {
   turnSpeed: 2.8, // radians per second at full stick
   gravity: 24,
   jumpSpeed: 8.6, // peaks near 1.5 m: one jump per 1 m step
+  airJumpSpeed: 8.2, // the second jump
   blockMoveScale: 0.35,
 };
 
@@ -50,6 +51,8 @@ export const PLAYER_SPAWNS = [
   { x: 4, z: -13, yaw: Math.PI },
 ];
 
+const GNOME = 3;
+
 const ROCK_SPAWNS = [
   { x: -8, z: 1, yaw: Math.PI },
   { x: 8, z: -1, yaw: 0 },
@@ -60,18 +63,21 @@ const NEUTRAL = { x: 0, y: 0, jump: false, attack: false, block: false };
 
 export const forward = (yaw) => ({ x: -Math.sin(yaw), z: -Math.cos(yaw) });
 
-export function createFighter(kind, spawn) {
+/** hero: which of the four characters a player is. Only the gnome's dome changes the rules. */
+export function createFighter(kind, spawn, hero = 0) {
   return {
     kind, // 'player' or 'rock'
     stats: STATS[kind],
     spawn,
+    hero,
+    blocksAllRound: kind === 'player' && hero === GNOME,
     x: spawn.x, y: 0, z: spawn.z, yaw: spawn.yaw,
     vy: 0, pushX: 0, pushZ: 0,
     grounded: true, blocking: false, speed: 0,
     hearts: STATS[kind].hearts,
     attackTime: -1, // seconds into the swing, or -1 when not swinging
     hitThisSwing: new Set(),
-    jumpBuffer: 0, attackBuffer: 0, coyote: 0,
+    jumpBuffer: 0, attackBuffer: 0, coyote: 0, airJumps: 1,
     stun: 0, safe: 0, down: 0, rest: 0, blockedFlash: 0,
   };
 }
@@ -139,12 +145,20 @@ function stepFighter(f, input, dt, events) {
     move = -input.y * (f.stats.speed ?? (input.y < 0 ? T.forwardSpeed : T.backwardSpeed));
     if (f.blocking) move *= T.blockMoveScale;
 
-    if (f.grounded) f.coyote = COYOTE;
+    if (f.grounded) {
+      f.coyote = COYOTE;
+      f.airJumps = 1;
+    }
     if (f.jumpBuffer > 0 && f.coyote > 0 && !f.blocking) {
       f.vy = T.jumpSpeed;
       f.grounded = false;
       f.jumpBuffer = f.coyote = 0;
       emit(events, 'jump', f);
+    } else if (f.jumpBuffer > 0 && f.airJumps > 0 && !f.blocking) {
+      f.vy = T.airJumpSpeed;
+      f.airJumps -= 1;
+      f.jumpBuffer = 0;
+      emit(events, 'airjump', f);
     }
     if (f.attackBuffer > 0 && f.attackTime < 0 && !f.blocking) {
       f.attackTime = 0;
@@ -266,7 +280,7 @@ function strike(attacker, { fighters, events }) {
     };
     const facing = forward(target.yaw);
     const seesIt = -(nx * facing.x + nz * facing.z) > 0;
-    if (target.blocking && seesIt) {
+    if (target.blocking && (seesIt || target.blocksAllRound)) {
       // Blocked: no heart lost, and the attacker is dazed.
       target.blockedFlash = 0.25;
       target.pushX = nx * 4;
@@ -289,7 +303,7 @@ function strike(attacker, { fighters, events }) {
       target.vy = 4;
       target.grounded = false;
     }
-    emit(events, 'hit', target, spot);
+    emit(events, 'hit', target, { ...spot, by: attacker });
     if (target.hearts <= 0) {
       target.down = downTime;
       target.attackTime = -1;
@@ -299,7 +313,7 @@ function strike(attacker, { fighters, events }) {
 }
 
 function respawn(f) {
-  Object.assign(f, createFighter(f.kind, f.spawn), { safe: 1.5 });
+  Object.assign(f, createFighter(f.kind, f.spawn, f.hero), { safe: 1.5 });
 }
 
 // Rock monsters walk to the nearest player they can see, then wind up a slow slam.

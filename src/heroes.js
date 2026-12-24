@@ -1,29 +1,33 @@
-// The four player characters. Each one faces -Z with its feet at y = 0.
-// Every builder returns the kits for its moving parts; assembleHero puts them on joints.
+// The four player characters. Each one faces -Z with its feet at y = 0; +X is its right-hand side.
+// Every builder returns the kits for its moving parts, and createHero puts them on joints.
 import * as THREE from '../vendor/three.module.js';
-import { Kit, ball, box, boulder, cone, lathe, limb, ring, rod, shell } from './kit.js';
+import { Kit, ball, box, cone, lathe, limb, plume, pointing, random, ring, rod, shell } from './kit.js';
 
 export const HEROES = [
-  { name: 'Kobold', color: '#e8613c', build: kobold },
-  { name: 'Owlin', color: '#4c9be8', build: owlin },
-  { name: 'Goblin', color: '#8cc63f', build: goblin },
-  { name: 'Gnome', color: '#b07be0', build: gnome },
+  { name: 'Blinx', color: '#f0693c', build: blinx }, // kobold
+  { name: 'Sledge', color: '#b06cff', build: sledge }, // owlin
+  { name: 'Rang', color: '#d3cf45', build: rang }, // goblin
+  { name: 'Muddletop', color: '#3fc4b6', build: muddletop }, // gnome
 ];
 
-const LEATHER = '#6b4329', DARK_LEATHER = '#432a1c', WOOD = '#8a5a34', IRON = '#aab2bd', BRASS = '#d9a441', BONE = '#efe3c8';
+const LEATHER = '#6b4329', DARK_LEATHER = '#432a1c', WOOD = '#8a5a34', STEEL = '#c3cbd6', IRON = '#9aa3b0', BRASS = '#d9a441', BRONZE = '#b8793c', BONE = '#efe3c8';
 
-// An eye with a pupil and a highlight, looking forward and slightly outward. Lids give it an expression.
-function eyes(kit, { x, y, z, size, iris, pupil = [0.45, 0.6], lid, lidOpen = 0.35, lidTilt = 0.25, turn = 0.25 }) {
+const feather = plume();
+const flatPlume = plume(0.02);
+
+// An eye with a pupil and a highlight, looking forward and slightly outward. The lid gives it an expression.
+function eyes(kit, { x, y, z, size, iris, white, pupil = [0.45, 0.6], lid, lidOpen = 0.35, lidTilt = 0.25, turn = 0.25, glowing = false }) {
   const out = (d) => [x + Math.sin(turn) * d, z - Math.cos(turn) * d];
   const put = (geometry, color, d, dy, scale, finish) => {
     const [px, pz] = out(d);
     kit.add(geometry, color, { at: [px, y + dy, pz], rot: [0, -turn, 0], scale, finish, mirror: true });
   };
-  put(ball(20, 14), iris, 0, 0, size, 'gloss');
-  put(ball(14, 10), '#15121a', size * 0.72, 0, [size * pupil[0], size * pupil[1], size * 0.36], 'gloss');
-  const [hx, hz] = out(size * 1.02);
+  put(ball(20, 14), white ?? iris, 0, 0, size, 'gloss');
+  if (white) put(ball(18, 12), iris, size * 0.5, 0, [size * 0.7, size * 0.74, size * 0.54], glowing ? 'glow' : 'gloss');
+  put(ball(14, 10), '#15121a', size * 0.74, 0, [size * pupil[0], size * pupil[1], size * 0.36], 'gloss');
+  const [hx, hz] = out(size * 1.06);
   for (const s of [-1, 1]) {
-    kit.add(ball(8, 6), '#ffffff', { at: [s * hx + size * 0.22, y + size * 0.3, hz], scale: size * 0.15, finish: 'glow' });
+    kit.add(ball(8, 6), '#ffffff', { at: [s * hx + size * 0.2, y + size * 0.3, hz], scale: size * 0.16, finish: 'glow' });
   }
   if (lid) {
     kit.add(new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), lid,
@@ -31,321 +35,534 @@ function eyes(kit, { x, y, z, size, iris, pupil = [0.45, 0.6], lid, lidOpen = 0.
   }
 }
 
-function belt(kit, y, radius, depth = 1) {
-  kit.add(ring(radius, 0.035), DARK_LEATHER, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], scale: [1, depth, 1.5] });
-  kit.add(box(), BRASS, { at: [0, y, -radius * depth - 0.025], scale: [0.12, 0.1, 0.04], finish: 'metal' });
-  kit.add(box(), DARK_LEATHER, { at: [0, y, -radius * depth - 0.04], scale: [0.06, 0.045, 0.03] });
+/**
+ * Rows of overlapping feathers, scales or rags around a body.
+ * Each row: { y, rx, rz, count, length, width, flare }. from/to: angles covered, 0 is the front.
+ */
+function plumage(kit, rows, colors, { from = -Math.PI, to = Math.PI, z = 0, top, seed = 1, geometry = feather, ragged = 0 } = {}) {
+  const rand = random(seed);
+  rows.forEach(({ y, rx, rz, count, length, width, flare = 0.25 }, row) => {
+    for (let i = 0; i < count; i++) {
+      const a = from + ((i + 0.5 + (row % 2) * 0.5) / count) * (to - from);
+      if (a > to) continue;
+      const l = length * (1 - ragged * rand()) * (0.92 + rand() * 0.16);
+      kit.add(geometry, colors[Math.floor(rand() * colors.length)], {
+        at: [Math.sin(a) * rx, y, z - Math.cos(a) * rz], rot: [flare, -a, (rand() - 0.5) * 0.12], order: 'YXZ',
+        scale: [width, l, l * 0.6], finish: 'cloth', top });
+    }
+  });
 }
 
-function pouch(kit, at, size = 0.09) {
-  kit.add(ball(12, 8), LEATHER, { at, scale: [size, size * 1.1, size * 0.75] });
-  kit.add(ball(12, 6), DARK_LEATHER, { at: [at[0], at[1] + size * 0.45, at[2]], scale: [size * 1.05, size * 0.6, size * 0.85] });
+function belt(kit, y, radius, depth = 1, color = DARK_LEATHER) {
+  kit.add(ring(radius, 0.036), color, { at: [0, y, 0], rot: [Math.PI / 2, 0, 0], scale: [1, depth, 1.6] });
 }
 
-function shield(color, emblem) {
-  const kit = new Kit();
-  kit.add(rod(0.42, 0.42, 0.06, 28), WOOD, { rot: [Math.PI / 2, 0, 0] });
-  for (const x of [-0.2, 0, 0.2]) kit.add(box(), '#5d3a21', { at: [x, 0, -0.035], scale: [0.012, 0.74, 0.012] });
-  kit.add(ring(0.42, 0.045), IRON, { finish: 'metal' });
-  kit.add(ring(0.29, 0.03), color, { at: [0, 0, -0.035] });
-  kit.add(ball(18, 10), emblem, { at: [0, 0, -0.04], scale: [0.14, 0.14, 0.08], finish: 'metal' });
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2;
-    kit.add(ball(8, 6), IRON, { at: [Math.cos(a) * 0.36, Math.sin(a) * 0.36, -0.045], scale: 0.025, finish: 'metal' });
-  }
-  return kit;
+function pouch(kit, at, size = 0.09, turn = 0) {
+  kit.add(box(), LEATHER, { at, rot: [0, turn, 0], scale: [size * 1.8, size * 1.9, size * 1.1], top: '#8a5a38' });
+  kit.add(ball(14, 8), DARK_LEATHER, { at: [at[0], at[1] + size * 0.75, at[2]], rot: [0, turn, 0], scale: [size * 1.05, size * 0.55, size * 0.75] });
+  kit.add(ball(8, 6), BRASS, { at: [at[0] - Math.sin(turn) * size * 0.72, at[1] + size * 0.35, at[2] - Math.cos(turn) * size * 0.72], scale: size * 0.18, finish: 'metal' });
 }
 
-// ---------------------------------------------------------------- Kobold
+// ---------------------------------------------------------------- Blinx the kobold
 
-function kobold({ color }) {
-  const SCALE = '#b8452c', SCALE_LIGHT = '#e0794a', SCALE_DARK = '#7d2a20', BELLY = '#efc98f';
+function blinx({ color }) {
+  const SCALE = '#b8452c', LIGHT = '#e0794a', DARK = '#7d2a20', BELLY = '#efc98f';
+  const scales = [SCALE, '#c9522f', DARK];
   const torso = new Kit()
-    .add(ball(), SCALE, { at: [0, 0.74, 0.01], scale: [0.27, 0.36, 0.23], top: SCALE_LIGHT })
-    .add(limb([[0, 0.95, 0.02], [0, 1.1, 0], [0, 1.24, -0.03]], [0.15, 0.12, 0.13]), SCALE);
+    .add(ball(), SCALE, { at: [0, 0.88, 0.0], scale: [0.29, 0.25, 0.23], top: LIGHT })
+    .add(ball(), SCALE, { at: [0, 0.66, 0.01], scale: [0.25, 0.25, 0.22] })
+    .add(limb([[0, 0.98, 0.02], [0, 1.12, 0], [0, 1.26, -0.03]], [0.16, 0.13, 0.13]), SCALE);
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    torso.add(ball(16, 8), BELLY, { at: [0, 0.5 + t * 0.5, -0.15 - Math.sin(t * Math.PI * 0.9) * 0.065], scale: [0.14 + Math.sin(t * 3) * 0.02, 0.05, 0.05] });
+  }
+  // Open leather jerkin with a stitched edge and a short skirt of straps.
+  torso.add(shell(1.45, 0.5, 2.5), LEATHER, { at: [0, 0.8, 0.01], scale: [0.325, 0.37, 0.265], finish: 'cloth', top: '#8f5d3a' });
+  plumage(torso, [{ y: 0.6, rx: 0.27, rz: 0.25, count: 13, length: 0.2, width: 0.13, flare: 0.22 }], [LEATHER, DARK_LEATHER, '#7d5034'], { from: 0.55, to: Math.PI * 2 - 0.55, geometry: flatPlume, ragged: 0.2 });
+  belt(torso, 0.6, 0.27, 0.93);
+  torso.add(ring(0.055, 0.016), BRASS, { at: [0, 0.6, -0.29], finish: 'metal' });
+  // Baldric with studs
+  torso.add(ring(0.33, 0.028), DARK_LEATHER, { at: [0, 0.83, 0], rot: [Math.PI / 2, -0.8, 0], scale: [1, 0.83, 1.5] });
+  pouch(torso, [0.25, 0.52, -0.12], 0.07, -0.9);
+  pouch(torso, [-0.24, 0.52, 0.1], 0.065, 2);
+  // Layered shoulder guard on the leading side
+  for (let i = 0; i < 3; i++) {
+    torso.add(ball(18, 10), i % 2 ? '#8f97a4' : IRON, { at: [-0.29 - i * 0.035, 1.05 - i * 0.055, 0], rot: [0, 0, 0.5], scale: [0.13, 0.06, 0.14], finish: 'metal' });
+  }
+  // Scarf with two tails that hang down the back.
+  torso.add(ring(0.165, 0.062), color, { at: [0, 1.1, -0.01], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.12, 1, 1] });
+  torso.add(flatPlume, color, { at: [0.06, 1.08, 0.2], rot: [-0.3, 0, 0.25], scale: [0.13, 0.42, 0.2], finish: 'cloth' });
+  torso.add(flatPlume, '#c94f2b', { at: [-0.02, 1.08, 0.21], rot: [-0.22, 0, -0.1], scale: [0.12, 0.34, 0.2], finish: 'cloth' });
+
+  const head = new Kit()
+    .add(ball(28, 20), SCALE, { scale: [0.26, 0.235, 0.27], top: LIGHT })
+    .add(limb([[0, 0.0, -0.1], [0, -0.03, -0.31], [0, -0.05, -0.46]], [0.2, 0.145, 0.1], 18), LIGHT)
+    .add(limb([[0, -0.1, -0.08], [0, -0.125, -0.28], [0, -0.13, -0.42]], [0.155, 0.11, 0.07], 16), BELLY)
+    .add(ball(8, 6), DARK, { at: [0.045, 0.025, -0.54], scale: 0.019, mirror: true })
+    .add(cone(0.017, 0.065, 6), BONE, { at: [0.08, -0.125, -0.45], rot: [Math.PI, 0, 0], mirror: true })
+    .add(cone(0.014, 0.045, 6), BONE, { at: [0.115, -0.12, -0.34], rot: [Math.PI, 0, 0], mirror: true })
+    // Horns with darker growth rings
+    .add(limb([[0.11, 0.15, 0.04], [0.17, 0.3, 0.16], [0.18, 0.38, 0.34], [0.14, 0.37, 0.48]], [0.068, 0.056, 0.038, 0.008]), '#5a4338', { top: BONE, mirror: true })
+    .add(ring(0.066, 0.012), '#5a4338', { at: [0.135, 0.21, 0.08], rot: [0.95, 0.3, 0], mirror: true })
+    .add(ring(0.06, 0.01), '#7a604d', { at: [0.158, 0.27, 0.13], rot: [0.85, 0.3, 0], mirror: true });
+  // Frill of spines behind the jaw
+  for (const [y, len, up] of [[0.05, 0.2, 0.35], [-0.03, 0.22, 0.05], [-0.1, 0.17, -0.25]]) {
+    head.add(limb([[0.2, y, 0.08], [0.2 + len * 0.55, y + up * 0.1, 0.17], [0.2 + len, y + up * 0.25, 0.25]], [0.05, 0.032, 0.005], 8), DARK, { top: LIGHT, mirror: true });
+  }
+  for (let i = 0; i < 5; i++) {
+    const a = i * 0.36;
+    head.add(cone(0.036, 0.13 - i * 0.012, 5), DARK, { at: [0, Math.cos(a) * 0.255, Math.sin(a) * 0.28], rot: [a + 0.25, 0, 0] });
+  }
+  plumage(head, [0.17, 0.08, -0.01, -0.1].map((y) => ({ y, rx: 0.262 * Math.sqrt(1 - (y / 0.24) ** 2), rz: 0.272 * Math.sqrt(1 - (y / 0.24) ** 2), count: 7, length: 0.1, width: 0.095, flare: 0.05 })), scales, { from: 1.9, to: Math.PI * 2 - 1.9, geometry: flatPlume, top: LIGHT });
+  eyes(head, { x: 0.155, y: 0.065, z: -0.17, size: 0.088, iris: '#ffbf2f', pupil: [0.22, 0.75], lid: SCALE, lidOpen: 0.36, lidTilt: 0.15, turn: 0.5 });
+
+  const tail = new Kit().add(limb([[0, 0, 0], [0, -0.17, 0.26], [0, -0.26, 0.55], [0, -0.15, 0.84], [0, 0.05, 1.02]], [0.16, 0.13, 0.085, 0.05, 0.012]), SCALE, { top: LIGHT });
+  for (let i = 0; i < 8; i++) {
+    const t = i / 8;
+    tail.add(cone(0.036 - t * 0.014, 0.11 - t * 0.05, 5), DARK, { at: [0, 0.09 - Math.sin(t * 2.6) * 0.29 + t * 0.05, 0.1 + t * 0.78], rot: [0.5 - t * 0.8, 0, 0] });
+  }
+  tail.add(ring(0.075, 0.018), BRASS, { at: [0, -0.24, 0.62], rot: [-0.15, 0, 0], finish: 'metal' });
+
+  const leg = new Kit()
+    .add(limb([[0, 0.03, 0], [0.02, -0.14, -0.07], [0.01, -0.29, 0.07], [0, -0.42, 0.01]], [0.14, 0.12, 0.065, 0.06]), SCALE, { top: LIGHT })
+    .add(rod(0.075, 0.068, 0.12), LEATHER, { at: [0.005, -0.33, 0.045], rot: [0.25, 0, 0] })
+    .add(ball(14, 8), SCALE, { at: [0, -0.44, -0.06], scale: [0.1, 0.055, 0.15] });
+  plumage(leg, [{ y: 0.02, rx: 0.135, rz: 0.13, count: 7, length: 0.11, width: 0.1 }, { y: -0.06, rx: 0.13, rz: 0.17, count: 7, length: 0.1, width: 0.09, flare: 0.05 }], scales, { from: -0.4, to: 2.8, geometry: flatPlume, top: LIGHT, z: 0.03 });
+  for (const x of [-0.055, 0, 0.055]) leg.add(cone(0.023, 0.085, 6), BONE, { at: [x, -0.455, -0.21], rot: [-Math.PI / 2, 0, 0] });
+
+  const arm = new Kit()
+    .add(limb([[0, 0.02, 0], [0.04, -0.17, 0.03], [0, -0.36, 0]], [0.085, 0.066, 0.052]), SCALE, { top: LIGHT })
+    .add(rod(0.072, 0.06, 0.14), LEATHER, { at: [0.014, -0.27, 0.01] })
+    .add(ring(0.068, 0.012), BRASS, { at: [0.018, -0.22, 0.012], rot: [Math.PI / 2, 0, 0], finish: 'metal' })
+    .add(ball(12, 8), SCALE, { at: [0, -0.39, 0], scale: 0.07 });
+
+  // Two-handed longsword. The edge points up and down (local Y).
+  const weapon = new Kit()
+    .add(rod(0.024, 0.026, 0.34), DARK_LEATHER, { at: [0, 0, 0.09], rot: [Math.PI / 2, 0, 0] })
+    .add(ball(14, 10), BRASS, { at: [0, 0, 0.28], scale: 0.048, finish: 'metal' })
+    .add(limb([[0, -0.2, -0.13], [0, -0.1, -0.1], [0, 0.1, -0.1], [0, 0.2, -0.13]], [0.026, 0.024, 0.024, 0.026], 8), BRASS, { finish: 'metal' })
+    .add(ball(12, 8), color, { at: [0, 0, -0.1], scale: [0.034, 0.04, 0.04], finish: 'gloss' })
+    .add(rod(0.05, 0.062, 0.92, 4), STEEL, { at: [0, 0, -0.56], rot: [-Math.PI / 2, 0, 0], scale: [0.32, 1, 1], finish: 'metal' })
+    .add(cone(0.05, 0.16, 4), STEEL, { at: [0, 0, -1.1], rot: [-Math.PI / 2, 0, 0], scale: [0.32, 1, 1], finish: 'metal' })
+    .add(box(), '#7f8896', { at: [0, 0, -0.45], scale: [0.042, 0.018, 0.62], finish: 'metal' });
+
+  return { size: 1, torso, head, headAt: [0, 1.36, -0.05], leg, legAt: [0.14, 0.5, 0], arm, armAt: [0.3, 1.02, 0], weapon, tail, tailAt: [0, 0.56, 0.17], hold: LONGSWORD };
+}
+
+// ---------------------------------------------------------------- Sledge the owlin
+
+function sledge({ color }) {
+  const BROWN = '#6d4a31', LIGHT = '#a67c52', DARK = '#3c2820', COPPER = '#a8623a', SLATE = '#56606c', WHITE = '#d3d6d6';
+  const browns = [BROWN, '#7d5638', '#5c3e2b'];
+  const coppers = [COPPER, '#8f5232', '#c07a48'];
+  // Broad chest, narrow waist.
+  const torso = new Kit()
+    .add(ball(), '#5a3a28', { at: [0, 0.98, 0], scale: [0.37, 0.27, 0.27] })
+    .add(ball(), '#4a3024', { at: [0, 0.72, 0], scale: [0.26, 0.27, 0.21] });
+  plumage(torso, [0.76, 0.84, 0.92, 1.0].map((y, i) => ({ y: y + 0.02, rx: 0.28 + i * 0.03, rz: 0.235 + i * 0.012, count: 12, length: 0.17, width: 0.13, flare: 0.12 })), coppers, { from: -1.25, to: 1.25, top: '#d99a62' });
+  plumage(torso, [0.68, 0.8, 0.92, 1.02].map((y, i) => ({ y, rx: 0.27 + i * 0.03, rz: 0.225 + i * 0.015, count: 13, length: 0.2, width: 0.13 })), browns, { from: 1.25, to: Math.PI * 2 - 1.25, top: LIGHT, seed: 4 });
+  // Shaggy mantle over neck and shoulders.
+  plumage(torso, [
+    { y: 1.07, rx: 0.41, rz: 0.26, count: 24, length: 0.24, width: 0.13, flare: 0.5 },
+    { y: 1.14, rx: 0.36, rz: 0.24, count: 22, length: 0.23, width: 0.13, flare: 0.62 },
+    { y: 1.21, rx: 0.29, rz: 0.22, count: 19, length: 0.22, width: 0.12, flare: 0.62 },
+    { y: 1.28, rx: 0.22, rz: 0.19, count: 16, length: 0.2, width: 0.11, flare: 0.55 },
+  ], [...browns, LIGHT], { top: LIGHT, seed: 9 });
+  // Harness: crossed straps, a bronze brooch and an amber plate below it.
+  torso.add(limb([[0.3, 1.13, -0.24], [0.14, 0.98, -0.34], [0, 0.93, -0.36]], [0.018, 0.02, 0.02], 8), DARK_LEATHER, { mirror: true });
+  torso.add(limb([[0.27, 0.78, -0.22], [0.13, 0.87, -0.32], [0, 0.93, -0.35]], [0.018, 0.02, 0.02], 8), DARK_LEATHER, { mirror: true });
+  torso.add(new THREE.TorusGeometry(0.09, 0.024, 6, 6), BRONZE, { at: [0, 0.95, -0.37], finish: 'metal' });
+  torso.add(new THREE.TorusGeometry(0.05, 0.014, 6, 6), BRASS, { at: [0, 0.95, -0.385], finish: 'metal' });
+  torso.add(ball(12, 8), color, { at: [0, 0.95, -0.375], scale: [0.04, 0.04, 0.025], finish: 'glow' });
+  torso.add(flatPlume, '#d8792c', { at: [0, 0.85, -0.3], rot: [-0.25, 0, 0], scale: [0.17, 0.2, 0.25], finish: 'metal', top: '#f0a84e' });
+  // Winged buckle, loincloth, and long feathers around the hips.
+  belt(torso, 0.6, 0.25, 0.9);
+  torso.add(limb([[0, 0.575, -0.27], [0.08, 0.61, -0.265], [0.17, 0.63, -0.21], [0.23, 0.68, -0.14]], [0.045, 0.035, 0.028, 0.006], 8), BRASS, { finish: 'metal', mirror: true });
+  torso.add(flatPlume, LEATHER, { at: [0, 0.58, -0.24], rot: [0.06, 0, 0], scale: [0.24, 0.42, 0.2], finish: 'cloth', top: '#8a5a38' });
+  plumage(torso, [{ y: 0.57, rx: 0.25, rz: 0.21, count: 14, length: 0.33, width: 0.12, flare: 0.28 }, { y: 0.6, rx: 0.25, rz: 0.21, count: 14, length: 0.2, width: 0.12, flare: 0.36 }], [DARK, BROWN, SLATE], { from: 0.6, to: Math.PI * 2 - 0.6, top: BROWN, seed: 3 });
+
+  const head = new Kit()
+    .add(ball(28, 20), BROWN, { scale: [0.31, 0.275, 0.28], top: LIGHT })
+    // Dark facial discs with a white lower rim
+    .add(ball(26, 14), WHITE, { at: [0.137, -0.024, -0.168], rot: [0, -0.42, 0], scale: [0.17, 0.174, 0.11], mirror: true })
+    .add(ball(26, 14), '#5b3522', { at: [0.137, -0.002, -0.182], rot: [0, -0.42, 0], scale: [0.158, 0.162, 0.108], top: '#8a5a36', mirror: true })
+    .add(limb([[0, 0.02, -0.27], [0, -0.03, -0.375], [0, -0.14, -0.365]], [0.048, 0.043, 0.006], 10), '#c9a04a', { finish: 'gloss' });
+  // White brows that meet in a frown over the beak, and white whiskers beside it.
   for (let i = 0; i < 6; i++) {
     const t = i / 5;
-    torso.add(ball(16, 8), BELLY, { at: [0, 0.5 + t * 0.44, -0.15 - Math.sin(t * Math.PI) * 0.06], scale: [0.15 - t * 0.03, 0.055, 0.05] });
+    head.add(feather, WHITE, { at: [0.035 + t * 0.2, 0.05 + t * 0.12, -0.3 + t * 0.1], rot: [0.25, -0.2 - t * 0.6, 2.2 - t * 0.35], order: 'YXZ', scale: [0.065, 0.12, 0.07], finish: 'cloth', mirror: true });
   }
-  torso.add(shell(1.5, 0.5, 2.5), LEATHER, { at: [0, 0.76, 0.01], scale: [0.3, 0.37, 0.26], finish: 'cloth', top: '#8a5a38' });
-  for (const [x, y] of [[-0.12, 0.92], [0.1, 0.72], [-0.05, 0.6]]) {
-    torso.add(box(), DARK_LEATHER, { at: [x, y, 0.27], rot: [0, 0, x * 3], scale: [0.09, 0.012, 0.012] });
+  for (let i = 0; i < 4; i++) head.add(feather, WHITE, { at: [0.035, 0.0 - i * 0.02, -0.29], rot: [0.35, -0.3, 0.3 + i * 0.3], order: 'YXZ', scale: [0.045, 0.13, 0.06], finish: 'cloth', mirror: true });
+  // Crown feathers
+  plumage(head, [0.24, 0.17, 0.09, 0.01, -0.08].map((y) => ({ y, rx: 0.315 * Math.sqrt(1 - (y / 0.285) ** 2), rz: 0.285 * Math.sqrt(1 - (y / 0.285) ** 2), count: 13, length: 0.13, width: 0.12, flare: 0.1 })), [...browns, LIGHT], { from: 1.15, to: Math.PI * 2 - 1.15, top: LIGHT, seed: 6 });
+  plumage(head, [{ y: 0.26, rx: 0.07, rz: 0.12, count: 5, length: 0.14, width: 0.1, flare: 1.1 }], browns, { from: -0.8, to: 0.8, top: LIGHT });
+  // Great swept-up tufts, like antlers made of feathers
+  for (const [x, y, z, out, length, lift] of [[0.13, 0.17, -0.2, 0.62, 0.36, 0.42], [0.18, 0.19, -0.13, 0.42, 0.33, 0.6], [0.2, 0.17, -0.06, 0.62, 0.26, 0.3]]) {
+    head.add(limb([[x, y, z], [x + length * out * 0.7, y + length * lift * 0.35, z + 0.01], [x + length * out, y + length * (lift + 0.35), z + 0.06]], [0.04, 0.036, 0.004], 8), COPPER, { top: '#dca06a', mirror: true });
   }
-  belt(torso, 0.55, 0.26, 0.9);
-  pouch(torso, [0.24, 0.48, -0.08]);
-  pouch(torso, [-0.22, 0.48, 0.12], 0.075);
-  // Neckerchief in the player's colour.
-  torso.add(ring(0.16, 0.06), color, { at: [0, 1.08, -0.01], rot: [Math.PI / 2 + 0.15, 0, 0], scale: [1.1, 1, 1] });
-  torso.add(cone(0.15, 0.26, 4), color, { at: [0, 0.98, 0.21], rot: [Math.PI - 0.25, 0, 0], scale: [1.2, 1, 0.3] });
+  eyes(head, { x: 0.128, y: 0.01, z: -0.245, size: 0.078, white: '#3a1d5c', iris: '#c04dff', pupil: [0.34, 0.36], lid: DARK, lidOpen: 0.3, lidTilt: 0.38, turn: 0.28, glowing: true });
 
-  const head = new Kit()
-    .add(ball(), SCALE, { scale: [0.23, 0.21, 0.25], top: SCALE_LIGHT })
-    .add(limb([[0, 0.0, -0.1], [0, -0.03, -0.3], [0, -0.05, -0.46]], [0.18, 0.13, 0.09], 16), SCALE_LIGHT)
-    .add(limb([[0, -0.09, -0.08], [0, -0.115, -0.28], [0, -0.12, -0.42]], [0.14, 0.1, 0.06], 14), BELLY)
-    .add(ball(8, 6), SCALE_DARK, { at: [0.04, 0.02, -0.53], scale: 0.017, mirror: true })
-    .add(cone(0.016, 0.06, 6), BONE, { at: [0.075, -0.115, -0.44], rot: [Math.PI, 0, 0], mirror: true })
-    .add(cone(0.014, 0.045, 6), BONE, { at: [0.105, -0.11, -0.34], rot: [Math.PI, 0, 0], mirror: true })
-    .add(limb([[0.1, 0.13, 0.04], [0.15, 0.27, 0.16], [0.15, 0.34, 0.33], [0.12, 0.33, 0.46]], [0.06, 0.05, 0.035, 0.008]), '#5a4338', { top: BONE, mirror: true })
-    .add(limb([[0.2, -0.02, 0.06], [0.31, 0.02, 0.17], [0.38, 0.06, 0.26]], [0.05, 0.03, 0.006], 8), SCALE_DARK, { mirror: true })
-    .add(limb([[0.17, -0.09, 0.08], [0.26, -0.1, 0.18], [0.31, -0.1, 0.25]], [0.045, 0.026, 0.006], 8), SCALE_DARK, { mirror: true });
-  for (let i = 0; i < 4; i++) head.add(cone(0.035, 0.11 - i * 0.012, 5), SCALE_DARK, { at: [0, 0.23 - i * i * 0.02, 0.02 + i * 0.075], rot: [0.4 + i * 0.35, 0, 0] });
-  eyes(head, { x: 0.15, y: 0.055, z: -0.15, size: 0.075, iris: '#ffbf2f', pupil: [0.2, 0.75], lid: SCALE, lidOpen: 0.3, lidTilt: -0.35, turn: 0.6 });
-
-  const tail = new Kit().add(limb([[0, 0, 0], [0, -0.17, 0.26], [0, -0.26, 0.55], [0, -0.15, 0.84], [0, 0.05, 1.02]], [0.15, 0.12, 0.08, 0.05, 0.012]), SCALE, { top: SCALE_LIGHT });
-  for (let i = 0; i < 6; i++) {
-    const t = i / 6;
-    tail.add(cone(0.035 - t * 0.012, 0.1 - t * 0.04, 5), SCALE_DARK, { at: [0, 0.07 - Math.sin(t * 2.6) * 0.29 + t * 0.05, 0.12 + t * 0.72], rot: [0.5 - t * 0.8, 0, 0] });
-  }
-
-  const leg = new Kit()
-    .add(limb([[0, 0.03, 0], [0.02, -0.14, -0.07], [0.01, -0.29, 0.07], [0, -0.42, 0.01]], [0.13, 0.11, 0.06, 0.06]), SCALE, { top: SCALE_LIGHT })
-    .add(ball(14, 8), SCALE, { at: [0, -0.44, -0.06], scale: [0.09, 0.055, 0.14] });
-  for (const x of [-0.05, 0, 0.05]) leg.add(cone(0.022, 0.08, 6), BONE, { at: [x, -0.455, -0.2], rot: [-Math.PI / 2, 0, 0] });
-
-  const arm = new Kit()
-    .add(limb([[0, 0, 0], [0.03, -0.17, 0.03], [0, -0.36, -0.03]], [0.075, 0.06, 0.05]), SCALE, { top: SCALE_LIGHT })
-    .add(rod(0.066, 0.058, 0.11), LEATHER, { at: [0.012, -0.27, 0] })
-    .add(ball(12, 8), SCALE, { at: [0, -0.39, -0.03], scale: 0.07 });
-
-  // Pickaxe
-  const weapon = new Kit()
-    .add(rod(0.026, 0.03, 0.85), WOOD, { at: [0, 0, -0.3], rot: [Math.PI / 2, 0, 0] })
-    .add(limb([[0, -0.32, -0.56], [0, -0.14, -0.68], [0, 0.06, -0.7], [0, 0.26, -0.62]], [0.01, 0.045, 0.045, 0.012], 8), IRON, { finish: 'metal' })
-    .add(box(), '#6d747e', { at: [0, -0.03, -0.68], scale: [0.1, 0.12, 0.12], finish: 'metal' })
-    .add(ring(0.034, 0.014), color, { at: [0, 0, -0.5], scale: [1, 1, 3] });
-
-  return { torso, head, headAt: [0, 1.32, -0.05], leg, legAt: [0.14, 0.5, 0], arm, armAt: [0.29, 1.0, 0], weapon, shield: shield(color, IRON), tail, tailAt: [0, 0.56, 0.17] };
-}
-
-// ---------------------------------------------------------------- Owlin
-
-function owlin({ color }) {
-  const BROWN = '#7a5233', LIGHT = '#b98a58', DARK = '#4a2f20', CREAM = '#f1dfbf';
-  const feather = ball(8, 6);
-  const torso = new Kit().add(ball(), BROWN, { at: [0, 0.74, 0], scale: [0.31, 0.4, 0.28], top: LIGHT });
-  // Overlapping breast feathers.
-  for (let row = 0; row < 6; row++) {
-    const y = 0.98 - row * 0.09;
-    const r = Math.sqrt(Math.max(0.05, 1 - ((y - 0.74) / 0.4) ** 2));
-    for (let i = -4; i <= 4; i++) {
-      const a = (i + (row % 2) * 0.5) * 0.25;
-      torso.add(feather, (i + row) % 3 ? CREAM : '#d8b98a', {
-        at: [Math.sin(a) * 0.31 * r, y, -Math.cos(a) * 0.285 * r], rot: [0.25, -a, 0], scale: [0.055, 0.085, 0.022] });
-    }
-  }
-  // Short cloak in the player's colour, with a clasp.
-  torso.add(lathe([[0.17, 1.2], [0.25, 1.12], [0.36, 0.98], [0.41, 0.84]]), color, { finish: 'cloth' });
-  torso.add(ring(0.41, 0.014), BRASS, { at: [0, 0.84, 0], rot: [Math.PI / 2, 0, 0], finish: 'metal' });
-  torso.add(ring(0.2, 0.05), color, { at: [0, 1.15, 0.01], rot: [Math.PI / 2, 0, 0] });
-  torso.add(ball(14, 10), '#7fe3ff', { at: [0, 1.08, -0.27], scale: [0.05, 0.06, 0.03], finish: 'gloss' });
-  torso.add(ring(0.055, 0.014), BRASS, { at: [0, 1.08, -0.275], finish: 'metal' });
-  belt(torso, 0.56, 0.3, 0.92);
-  // A rolled map and tail feathers at the back.
-  torso.add(rod(0.05, 0.05, 0.4), BONE, { at: [0, 0.6, 0.31], rot: [0, 0, Math.PI / 2] });
-  torso.add(rod(0.054, 0.054, 0.05), color, { at: [0, 0.6, 0.31], rot: [0, 0, Math.PI / 2] });
-  for (let i = -2; i <= 2; i++) torso.add(feather, i % 2 ? DARK : BROWN, { at: [i * 0.07, 0.36, 0.3], rot: [0.7, 0, i * 0.18], scale: [0.055, 0.2, 0.02] });
-
-  const head = new Kit()
-    .add(ball(), BROWN, { scale: [0.31, 0.28, 0.28], top: LIGHT })
-    .add(ball(24, 12), DARK, { at: [0.115, 0.0, -0.17], rot: [0, -0.35, 0], scale: [0.175, 0.19, 0.1], mirror: true })
-    .add(ball(24, 12), CREAM, { at: [0.115, 0.0, -0.19], rot: [0, -0.35, 0], scale: [0.155, 0.17, 0.1], mirror: true })
-    .add(limb([[0, 0.02, -0.27], [0, -0.03, -0.36], [0, -0.12, -0.35]], [0.05, 0.04, 0.006], 10), '#e0a13a');
-  // Ear tufts: a small fan of feathers over each brow.
-  for (const [x, y, z, tilt, length, tone] of [[0.12, 0.2, -0.19, 0.95, 0.15, DARK], [0.19, 0.27, -0.12, 0.7, 0.17, BROWN], [0.22, 0.3, -0.05, 0.5, 0.16, DARK]]) {
-    head.add(feather, tone, { at: [x, y, z], rot: [0.25, 0, -tilt], scale: [0.045, length, 0.03], top: LIGHT, mirror: true });
-  }
-  // Rows of feathers down the back of the head.
-  for (let row = 0; row < 4; row++) {
-    for (let i = -3; i <= 3; i++) {
-      const a = (i + (row % 2) * 0.5) * 0.36;
-      const y = 0.14 - row * 0.09;
-      const r = Math.sqrt(1 - (y / 0.28) ** 2);
-      head.add(feather, (i + row) % 2 ? BROWN : '#93663f', { at: [Math.sin(a) * 0.31 * r, y, Math.cos(a) * 0.275 * r], rot: [-0.2, a, 0], scale: [0.065, 0.085, 0.025], top: LIGHT });
-    }
-  }
-  eyes(head, { x: 0.118, y: 0.015, z: -0.245, size: 0.082, iris: '#ff9d1f', pupil: [0.58, 0.58], lid: BROWN, lidOpen: 0.45, lidTilt: -0.3, turn: 0.25 });
-
-  // One wing, spread along +X. Long flight feathers under shorter covering ones.
-  const wing = new Kit().add(limb([[0, 0, 0], [0.25, 0.07, 0], [0.52, 0.02, 0]], [0.06, 0.05, 0.025], 10), BROWN);
-  for (const [count, length, z, tone, tip] of [[9, 0.5, 0.02, DARK, '#8d6642'], [8, 0.32, -0.005, BROWN, LIGHT], [7, 0.19, -0.03, LIGHT, CREAM]]) {
+  // One wing, spread along +X: slate flight feathers under copper and brown covers.
+  const wing = new Kit().add(limb([[0, 0, 0], [0.3, 0.12, 0], [0.62, 0.08, 0]], [0.07, 0.06, 0.02], 10), BROWN, { top: LIGHT });
+  for (const [count, length, z, tones, tip] of [[11, 0.68, 0.03, [SLATE, '#454d58', DARK], '#8d6642'], [10, 0.44, 0.0, [DARK, BROWN], COPPER], [9, 0.27, -0.03, [COPPER, BROWN], LIGHT], [8, 0.15, -0.055, [LIGHT, '#8d6642'], '#d3aa7c']]) {
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1);
-      const a = t * 1.15;
-      const l = length * (0.8 + t * 0.35);
-      wing.add(feather, tip, { at: [t * 0.52 + Math.sin(a) * l * 0.5, 0.04 - Math.cos(a) * l * 0.5, z], rot: [0, 0, a], scale: [0.05, l * 0.56, 0.016], top: tone });
+      const l = length * (0.75 + t * 0.4);
+      wing.add(flatPlume, tones[i % tones.length], { at: [t * 0.6, 0.06 + Math.sin(t * 2.6) * 0.06, z], rot: [0, 0, t * 1.25], scale: [0.13, l, 0.15], finish: 'cloth', top: tip });
     }
   }
 
   const leg = new Kit()
-    .add(ball(16, 10), BROWN, { at: [0, -0.06, 0], scale: [0.14, 0.17, 0.15], top: LIGHT })
-    .add(rod(0.035, 0.035, 0.25), '#d99a3c', { at: [0, -0.28, 0] });
+    .add(limb([[0, 0.03, 0], [0.01, -0.12, -0.03], [0, -0.26, 0.02], [0, -0.42, 0]], [0.14, 0.13, 0.075, 0.045]), DARK, { top: BROWN })
+    .add(ball(16, 10), SLATE, { at: [0, -0.16, -0.12], scale: [0.085, 0.1, 0.06], finish: 'metal' });
+  plumage(leg, [{ y: 0.03, rx: 0.14, rz: 0.14, count: 9, length: 0.18, width: 0.12 }, { y: -0.09, rx: 0.125, rz: 0.13, count: 9, length: 0.19, width: 0.11 }], [DARK, BROWN, SLATE], { top: BROWN, seed: 8 });
   for (const a of [-0.45, 0, 0.45, Math.PI]) {
-    leg.add(limb([[0, -0.38, 0], [Math.sin(a) * 0.08, -0.42, -Math.cos(a) * 0.08], [Math.sin(a) * 0.16, -0.46, -Math.cos(a) * 0.16]], [0.035, 0.032, 0.014], 8), '#d99a3c');
+    leg.add(limb([[0, -0.4, 0], [Math.sin(a) * 0.09, -0.42, -Math.cos(a) * 0.09], [Math.sin(a) * 0.17, -0.455, -Math.cos(a) * 0.17]], [0.042, 0.038, 0.026], 8), '#a9773a');
+    leg.add(cone(0.024, 0.08, 6), '#1c1a20', { at: [Math.sin(a) * 0.2, -0.462, -Math.cos(a) * 0.2], rot: [-Math.PI / 2, 0, -a], order: 'YXZ', finish: 'gloss' });
   }
 
   const arm = new Kit()
-    .add(limb([[0, 0, 0], [0.04, -0.16, 0.02], [0, -0.34, -0.03]], [0.085, 0.075, 0.055]), BROWN, { top: LIGHT })
-    .add(ball(12, 8), '#d99a3c', { at: [0, -0.38, -0.03], scale: 0.06 });
+    .add(limb([[0, 0.03, 0], [0.05, -0.15, 0.02], [0, -0.36, 0]], [0.125, 0.1, 0.066]), DARK, { top: BROWN })
+    .add(rod(0.1, 0.078, 0.17, 10), LEATHER, { at: [0.018, -0.26, 0.008], top: COPPER })
+    .add(ring(0.095, 0.014), BRONZE, { at: [0.024, -0.19, 0.01], rot: [Math.PI / 2, 0, 0], finish: 'metal' })
+    .add(ball(12, 8), '#4a3830', { at: [0, -0.39, 0], scale: 0.082 });
+  plumage(arm, [{ y: 0.05, rx: 0.12, rz: 0.12, count: 9, length: 0.17, width: 0.11, flare: 0.3 }, { y: -0.05, rx: 0.12, rz: 0.115, count: 9, length: 0.16, width: 0.1, flare: 0.3 }], browns, { top: LIGHT, seed: 12 });
+  for (const a of [-0.6, 0, 0.6]) arm.add(cone(0.017, 0.07, 6), '#1c1a20', { at: [Math.sin(a) * 0.06, -0.45, -0.045 * Math.cos(a) - 0.02], rot: [Math.PI, 0, 0], finish: 'gloss' });
 
-  // Crystal staff
+  // Warhammer with glowing runes
   const weapon = new Kit()
-    .add(limb([[0, 0, 0.35], [0.01, 0.01, 0], [-0.01, 0, -0.35], [0, 0, -0.62]], [0.02, 0.028, 0.026, 0.035], 8), WOOD)
-    .add(limb([[0, 0, -0.6], [0.1, 0, -0.68], [0.09, 0, -0.84]], [0.028, 0.024, 0.01], 8), WOOD, { mirror: true })
-    .add(new THREE.OctahedronGeometry(1), '#8fe9ff', { at: [0, 0, -0.76], scale: [0.065, 0.065, 0.12], finish: 'glow' })
-    .add(ring(0.03, 0.014), color, { at: [0, 0, -0.5], scale: [1, 1, 3] });
+    .add(rod(0.03, 0.034, 1.15), '#5b3b26', { at: [0, 0, -0.27], rot: [Math.PI / 2, 0, 0] })
+    .add(rod(0.038, 0.038, 0.26), DARK_LEATHER, { at: [0, 0, 0.1], rot: [Math.PI / 2, 0, 0] })
+    .add(ball(12, 8), BRONZE, { at: [0, 0, 0.32], scale: 0.05, finish: 'metal' })
+    .add(box(), SLATE, { at: [0, 0, -0.82], scale: [0.21, 0.32, 0.21], finish: 'metal' })
+    .add(rod(0.17, 0.14, 0.12, 8), '#6b7684', { at: [0, -0.21, -0.82], rot: [Math.PI, 0, 0], finish: 'metal' })
+    .add(rod(0.17, 0.14, 0.12, 8), '#6b7684', { at: [0, 0.21, -0.82], finish: 'metal' })
+    .add(box(), BRONZE, { at: [0, 0.11, -0.82], scale: [0.225, 0.04, 0.225], finish: 'metal' })
+    .add(box(), BRONZE, { at: [0, -0.11, -0.82], scale: [0.225, 0.04, 0.225], finish: 'metal' })
+    .add(cone(0.05, 0.14, 6), BRONZE, { at: [0, 0, -0.98], rot: [-Math.PI / 2, 0, 0], finish: 'metal' })
+    .add(new THREE.OctahedronGeometry(1), color, { at: [0.105, 0, -0.82], scale: [0.02, 0.055, 0.04], finish: 'glow', mirror: true });
 
-  return { torso, head, headAt: [0, 1.38, -0.02], leg, legAt: [0.14, 0.47, 0], arm, armAt: [0.31, 1.0, -0.04], weapon, shield: shield(color, BRASS), wing, wingAt: [0.13, 1.02, 0.27] };
+  return { size: 1.1, torso, head, headAt: [0, 1.46, -0.03], leg, legAt: [0.15, 0.48, 0], arm, armAt: [0.39, 1.08, -0.01], weapon, wing, wingAt: [0.15, 1.1, 0.24], hold: WARHAMMER, lightning: [0, 0, -0.82] };
 }
 
-// ---------------------------------------------------------------- Goblin
+// ---------------------------------------------------------------- Rang the goblin
 
-function goblin({ color }) {
-  const SKIN = '#6f9e3a', SKIN_LIGHT = '#9cc653', SKIN_DARK = '#4c7029';
+function rang({ color }) {
+  const SKIN = '#86ad7c', LIGHT = '#b9d3a0', DARK = '#5f8660', PINK = '#d98f7c', COAT = '#6b5a4a', COAT_LIGHT = '#94806a', SHIRT = '#6a4048', HAIR = '#d9c545';
+  const rags = [COAT, '#5a5350', '#7a6652'];
   const torso = new Kit()
-    .add(ball(), SKIN, { at: [0, 0.73, -0.01], scale: [0.26, 0.33, 0.24], top: SKIN_LIGHT })
-    .add(shell(0.9, 0.35, 2.7), '#7d5a3c', { at: [0, 0.74, 0], scale: [0.295, 0.36, 0.265], finish: 'cloth', top: '#5a3d28' })
-    // Ragged hem
-    .add(lathe([[0.26, 0.62], [0.31, 0.5], [0.33, 0.42]], 9), '#5a3d28', { finish: 'cloth' })
-    // Strap and patches
-    .add(ring(0.33, 0.032), DARK_LEATHER, { at: [0, 0.78, 0], rot: [Math.PI / 2, 0.75, 0], scale: [1, 0.86, 1.3] })
-    .add(box(), color, { at: [0.15, 0.62, -0.25], rot: [0.1, -0.5, 0.2], scale: [0.11, 0.1, 0.02] })
-    // Shoulder guard with spikes
-    .add(ball(16, 10), '#7e858f', { at: [0.3, 1.0, 0], scale: [0.14, 0.1, 0.14], finish: 'metal' })
-    .add(cone(0.03, 0.11, 8), IRON, { at: [0.35, 1.11, 0], rot: [0, 0, -0.4], finish: 'metal' })
-    .add(cone(0.026, 0.09, 8), IRON, { at: [0.42, 1.04, 0], rot: [0, 0, -1.1], finish: 'metal' })
-    // Scarf
-    .add(ring(0.17, 0.065), color, { at: [0, 1.06, 0], rot: [Math.PI / 2, 0, 0], scale: [1.1, 1, 1] })
-    .add(limb([[0.06, 1.03, 0.17], [0.12, 0.9, 0.3], [0.1, 0.74, 0.33]], [0.05, 0.05, 0.03], 8), color)
-    // Loot sack, not quite closed
-    .add(boulder(4, 3, 0.25), '#a08358', { at: [-0.06, 0.76, 0.36], scale: [0.23, 0.26, 0.19], top: '#c4a574' })
-    .add(ring(0.08, 0.025), DARK_LEATHER, { at: [-0.06, 0.99, 0.35], rot: [Math.PI / 2, 0, 0] })
-    .add(ball(10, 8), BRASS, { at: [-0.09, 1.03, 0.34], scale: 0.05, finish: 'metal' })
-    .add(ball(10, 8), '#e2585f', { at: [-0.01, 1.03, 0.37], scale: 0.042, finish: 'gloss' });
-  belt(torso, 0.57, 0.29, 0.92);
-  pouch(torso, [-0.26, 0.5, -0.06]);
+    .add(ball(), SHIRT, { at: [0, 0.76, -0.01], scale: [0.235, 0.29, 0.215], top: '#8a5a55' })
+    .add(limb([[0, 0.96, 0.01], [0, 1.06, 0]], [0.12, 0.1]), SKIN)
+    // Open coat, hanging in rags
+    .add(shell(1.05, 0.45, 2.4), COAT, { at: [0, 0.8, 0.0], scale: [0.29, 0.29, 0.255], finish: 'cloth', top: COAT_LIGHT });
+  plumage(torso, [{ y: 0.7, rx: 0.275, rz: 0.245, count: 13, length: 0.43, width: 0.18, flare: 0.17 }, { y: 0.74, rx: 0.285, rz: 0.25, count: 13, length: 0.3, width: 0.18, flare: 0.2 }], rags, { from: 0.5, to: Math.PI * 2 - 0.5, top: COAT_LIGHT, geometry: flatPlume, ragged: 0.4, seed: 21 });
+  // Lapels, and a hood lying on the shoulders
+  torso.add(flatPlume, COAT_LIGHT, { at: [0.12, 1.04, -0.2], rot: [0.12, -0.35, -0.12], scale: [0.16, 0.36, 0.2], finish: 'cloth', mirror: true });
+  torso.add(ring(0.17, 0.07), COAT_LIGHT, { at: [0, 1.04, 0.0], rot: [Math.PI / 2 + 0.12, 0, 0], scale: [1.2, 1.05, 0.9] });
+  torso.add(ball(18, 12), COAT, { at: [0, 0.98, 0.21], rot: [-0.3, 0, 0], scale: [0.2, 0.15, 0.11], top: COAT_LIGHT });
+  torso.add(limb([[0, 0.96, 0.27], [0, 0.84, 0.33], [0.02, 0.72, 0.31]], [0.1, 0.06, 0.012], 10), COAT);
+  // Patch in the player's colour, and a stitched one below
+  torso.add(box(), color, { at: [-0.13, 0.76, 0.25], rot: [0.05, -0.45, 0.15], scale: [0.13, 0.12, 0.02] });
+  torso.add(box(), SHIRT, { at: [0.12, 0.62, 0.27], rot: [0.12, 0.42, -0.2], scale: [0.11, 0.12, 0.02] });
+  // Amulet: a red stone in a green frame
+  torso.add(limb([[0.13, 1.02, -0.17], [0.07, 0.9, -0.25], [0, 0.83, -0.27]], [0.009, 0.009, 0.009], 6), BRASS, { finish: 'metal', mirror: true });
+  torso.add(new THREE.TorusGeometry(0.052, 0.018, 8, 5), '#3f8f5c', { at: [0, 0.8, -0.265], rot: [0.1, 0, Math.PI / 10], finish: 'metal' });
+  torso.add(new THREE.OctahedronGeometry(1), '#ff6a3c', { at: [0, 0.8, -0.27], scale: [0.038, 0.045, 0.025], finish: 'glow' });
+  belt(torso, 0.57, 0.225, 0.97, '#7a3328');
+  torso.add(ring(0.05, 0.016), BRASS, { at: [0, 0.57, -0.25], finish: 'metal' });
+  torso.add(ball(12, 8), '#c8432f', { at: [0, 0.57, -0.25], scale: [0.04, 0.04, 0.02], finish: 'gloss' });
+  torso.add(ball(18, 12), '#4a3030', { at: [0, 0.5, 0], scale: [0.225, 0.13, 0.205] });
 
   const head = new Kit()
-    .add(ball(), SKIN, { scale: [0.28, 0.23, 0.24], top: SKIN_LIGHT })
-    .add(ball(16, 10), SKIN, { at: [0, -0.12, -0.08], scale: [0.18, 0.11, 0.16] })
-    // Long ears with a darker inside, a notch of gold in one
-    .add(limb([[0.2, 0.0, 0.02], [0.37, 0.07, 0.05], [0.55, 0.13, 0.1], [0.7, 0.14, 0.17]], [0.075, 0.095, 0.055, 0.006]), SKIN, { mirror: true })
-    .add(limb([[0.26, 0.02, -0.025], [0.38, 0.065, -0.015], [0.52, 0.115, 0.045]], [0.03, 0.06, 0.02], 10), '#c0785a', { mirror: true })
-    .add(ring(0.045, 0.012), BRASS, { at: [0.45, 0.02, 0.07], finish: 'metal' })
-    // Long nose
-    .add(limb([[0, 0.05, -0.19], [0, 0.02, -0.34], [0, -0.05, -0.43], [0, -0.09, -0.44]], [0.045, 0.055, 0.05, 0.03]), SKIN_LIGHT)
-    .add(ball(8, 6), SKIN_DARK, { at: [0.09, 0.0, -0.225], scale: 0.018 })
-    // Crooked grin
-    .add(ring(0.12, 0.014, Math.PI * 0.8), '#38231d', { at: [0.01, -0.06, -0.21], rot: [0.25, 0, Math.PI * 1.08] })
-    .add(cone(0.02, 0.065, 6), BONE, { at: [0.085, -0.115, -0.225], rot: [0.15, 0, 0] })
-    .add(cone(0.016, 0.045, 6), BONE, { at: [-0.075, -0.135, -0.225], rot: [0.15, 0, 0] })
-    // Topknot
-    .add(ring(0.04, 0.02), color, { at: [0, 0.23, 0.05], rot: [Math.PI / 2, 0, 0] })
-    .add(limb([[0, 0.2, 0.05], [0, 0.33, 0.09], [0, 0.36, 0.22], [0, 0.26, 0.31]], [0.035, 0.05, 0.045, 0.006]), '#2d2430');
-  eyes(head, { x: 0.115, y: 0.05, z: -0.17, size: 0.077, iris: '#ffe14d', pupil: [0.36, 0.5], lid: SKIN, lidOpen: 0.35, lidTilt: -0.3, turn: 0.3 });
+    .add(ball(30, 22), SKIN, { scale: [0.325, 0.28, 0.285], top: LIGHT })
+    .add(ball(20, 12), LIGHT, { at: [0, -0.12, -0.1], scale: [0.21, 0.13, 0.17] })
+    .add(ball(16, 10), '#c7a58f', { at: [0.19, -0.065, -0.17], scale: [0.085, 0.07, 0.07], mirror: true })
+    // Big cupped ears
+    .add(limb([[0.24, -0.01, 0.02], [0.4, 0.05, 0.04], [0.57, 0.12, 0.07], [0.74, 0.11, 0.12]], [0.07, 0.14, 0.085, 0.005], 14), SKIN, { scale: [1, 1, 0.55], top: LIGHT, mirror: true })
+    .add(limb([[0.3, 0.0, -0.08], [0.42, 0.045, -0.085], [0.56, 0.105, -0.03], [0.67, 0.11, 0.05]], [0.03, 0.095, 0.055, 0.005], 12), PINK, { scale: [1, 1, 0.55], mirror: true })
+    .add(ring(0.04, 0.011), BRASS, { at: [-0.5, 0.01, 0.03], finish: 'metal' })
+    // Small upturned nose
+    .add(ball(14, 10), PINK, { at: [0, -0.015, -0.295], scale: [0.06, 0.045, 0.055] })
+    .add(ball(10, 8), PINK, { at: [0.045, -0.03, -0.275], scale: [0.035, 0.028, 0.035], mirror: true })
+    // Wide smile with one small tooth
+    .add(limb([[-0.15, -0.085, -0.225], [-0.08, -0.125, -0.268], [0.03, -0.132, -0.278], [0.16, -0.07, -0.222]], [0.005, 0.012, 0.012, 0.005], 6), '#3a201e')
+    .add(cone(0.015, 0.04, 6), BONE, { at: [0.075, -0.107, -0.272] })
+    // Brow
+    .add(limb([[0.045, 0.1, -0.272], [0.13, 0.135, -0.25], [0.22, 0.1, -0.2]], [0.02, 0.028, 0.012], 8), SKIN, { top: LIGHT, mirror: true });
+  // Spiky hair
+  const rand = random(33);
+  for (let i = 0; i < 90; i++) {
+    const u = i / 90;
+    const a = i * 2.39996;
+    const up = 1 - u * 0.72;
+    const side = Math.sqrt(1 - up * up);
+    const n = [Math.sin(a) * side, up, Math.cos(a) * side];
+    if (n[2] < -0.42 || (up < 0.42 && n[2] < 0.25)) continue;
+    const l = 0.13 + rand() * 0.1;
+    const lean = [n[0] * 0.8 + (rand() - 0.5) * 0.4, n[1] + 0.45, n[2] + 0.1 + (rand() - 0.5) * 0.4];
+    head.add(cone(0.042, l, 5), '#a8912c', { at: [n[0] * 0.32 + lean[0] * l * 0.2, n[1] * 0.275 + lean[1] * l * 0.25, n[2] * 0.28 + lean[2] * l * 0.2], rot: pointing(...lean), top: rand() > 0.4 ? '#f0e27a' : HAIR });
+  }
+  eyes(head, { x: 0.125, y: 0.03, z: -0.215, size: 0.075, white: '#f4efdf', iris: '#8a5a1e', pupil: [0.36, 0.38], lid: SKIN, lidOpen: 0.42, lidTilt: -0.05, turn: 0.3 });
 
   const leg = new Kit()
-    .add(limb([[0, 0.02, 0], [0.02, -0.18, -0.03], [0, -0.36, 0.01]], [0.11, 0.085, 0.06]), '#54422f')
-    .add(ring(0.062, 0.02), DARK_LEATHER, { at: [0, -0.3, 0], rot: [Math.PI / 2, 0, 0] })
-    .add(ball(14, 8), SKIN, { at: [0, -0.42, -0.07], scale: [0.095, 0.06, 0.17], top: SKIN_LIGHT });
-  for (const x of [-0.055, 0, 0.055]) leg.add(ball(8, 6), SKIN_LIGHT, { at: [x, -0.435, -0.22], scale: 0.035 });
+    .add(limb([[0, 0.02, 0], [0.02, -0.14, -0.02], [0, -0.3, 0]], [0.13, 0.12, 0.095]), '#4a3030', { top: '#5e4040' })
+    .add(ring(0.085, 0.032), '#3b2626', { at: [0, -0.3, 0], rot: [Math.PI / 2, 0, 0] })
+    .add(limb([[0, -0.3, 0], [0, -0.4, 0]], [0.06, 0.06]), SKIN)
+    .add(ball(16, 10), SKIN, { at: [0, -0.41, -0.08], scale: [0.11, 0.065, 0.19], top: LIGHT });
+  for (const [x, s] of [[-0.075, 0.034], [-0.03, 0.038], [0.02, 0.04], [0.07, 0.046]]) leg.add(ball(10, 6), LIGHT, { at: [x, -0.43, -0.25], scale: [s, s * 0.9, s * 1.2] });
 
   const arm = new Kit()
-    .add(limb([[0, 0, 0], [0.04, -0.18, 0.03], [0, -0.38, -0.03]], [0.07, 0.055, 0.05]), SKIN, { top: SKIN_LIGHT })
-    .add(rod(0.064, 0.058, 0.1), DARK_LEATHER, { at: [0.012, -0.3, -0.005] })
-    .add(ball(12, 8), SKIN_LIGHT, { at: [0, -0.41, -0.03], scale: 0.07 });
+    .add(limb([[0, 0.02, 0], [0.04, -0.14, 0.02], [0, -0.28, 0]], [0.09, 0.1, 0.105]), COAT, { top: COAT_LIGHT })
+    .add(limb([[0.01, -0.24, 0], [0, -0.37, 0]], [0.055, 0.05]), SKIN)
+    .add(ball(12, 8), LIGHT, { at: [0, -0.4, 0], scale: 0.075 });
+  plumage(arm, [{ y: -0.24, rx: 0.095, rz: 0.095, count: 8, length: 0.12, width: 0.09, flare: 0.2 }], rags, { geometry: flatPlume, ragged: 0.5, top: COAT_LIGHT });
 
-  // Studded club
+  // Gnarled club
   const weapon = new Kit()
-    .add(limb([[0, 0, 0.12], [0, 0, -0.2], [0, 0.01, -0.5], [0, 0, -0.76]], [0.03, 0.038, 0.09, 0.105], 10), WOOD)
-    .add(ring(0.085, 0.022), IRON, { at: [0, 0.005, -0.46], finish: 'metal' });
-  for (let i = 0; i < 10; i++) {
+    .add(limb([[0, 0, 0.14], [0.01, 0.01, -0.18], [-0.01, 0.0, -0.48], [0.01, 0.01, -0.78]], [0.034, 0.042, 0.095, 0.12], 11), '#6b4630', { top: '#96683f' })
+    .add(ball(12, 8), '#6b4630', { at: [0.07, 0.05, -0.62], scale: [0.07, 0.07, 0.1], top: '#96683f' })
+    .add(ball(12, 8), '#5a3a28', { at: [-0.07, -0.04, -0.52], scale: [0.05, 0.05, 0.08] })
+    .add(ring(0.092, 0.022), IRON, { at: [0, 0.0, -0.44], finish: 'metal' })
+    .add(ring(0.04, 0.02), color, { at: [0, 0, -0.06], scale: [1, 1, 2.6] });
+  for (let i = 0; i < 12; i++) {
     const a = i * 2.4;
-    weapon.add(cone(0.024, 0.07, 6), IRON, { at: [Math.cos(a) * 0.11, Math.sin(a) * 0.11, -0.54 - (i % 4) * 0.06], rot: [0, 0, a - Math.PI / 2], finish: 'metal' });
+    weapon.add(cone(0.025, 0.08, 6), IRON, { at: [Math.cos(a) * 0.12, Math.sin(a) * 0.12, -0.55 - (i % 4) * 0.065], rot: [0, 0, a - Math.PI / 2], finish: 'metal' });
   }
 
-  return { torso, head, headAt: [0, 1.27, -0.05], leg, legAt: [0.13, 0.48, 0], arm, armAt: [0.29, 0.97, -0.01], weapon, shield: shield(color, '#7e858f') };
+  // Patched-up round shield
+  const shield = new Kit()
+    .add(rod(0.42, 0.42, 0.06, 28), WOOD, { rot: [Math.PI / 2, 0, 0], top: '#6b4630' })
+    .add(ring(0.42, 0.045), IRON, { finish: 'metal' })
+    .add(ring(0.29, 0.028), color, { at: [0, 0, -0.035] })
+    .add(ball(18, 10), IRON, { at: [0, 0, -0.04], scale: [0.14, 0.14, 0.09], finish: 'metal' })
+    .add(box(), '#a87848', { at: [0.17, 0.2, -0.045], rot: [0, 0, 0.6], scale: [0.24, 0.09, 0.025] });
+  for (const x of [-0.2, 0, 0.2]) shield.add(box(), '#5d3a21', { at: [x, 0, -0.035], scale: [0.012, 0.74, 0.012] });
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    shield.add(ball(8, 6), STEEL, { at: [Math.cos(a) * 0.36, Math.sin(a) * 0.36, -0.045], scale: 0.026, finish: 'metal' });
+  }
+
+  return { size: 0.97, torso, head, headAt: [0, 1.29, -0.04], leg, legAt: [0.13, 0.47, 0], arm, armAt: [0.28, 0.99, 0], weapon, shield, hold: CLUB };
 }
 
-// ---------------------------------------------------------------- Gnome
+// ---------------------------------------------------------------- Muddletop the gnome
 
-function gnome({ color }) {
-  const SKIN = '#e9b08a', BEARD = '#d8743a', BEARD_LIGHT = '#f0a261', COAT = '#5f3f94', CREAM = '#efe0c2';
+function muddletop({ color }) {
+  const SKIN = '#e8ae8c', BLUSH = '#df8570', COAT = '#2f5f66', COAT_LIGHT = '#4a8a8c', BEARD = '#8a6b52', BEARD_LIGHT = '#bfa083', TEAL = '#2f7a72', GOLD = '#c79a3a', SILVER = '#d3dae2', CYAN = '#7ff0ff';
   const torso = new Kit()
-    .add(lathe([[0.001, 1.06], [0.15, 1.04], [0.25, 0.9], [0.3, 0.7], [0.31, 0.55], [0.36, 0.36]]), COAT, { finish: 'cloth', top: color })
-    .add(ring(0.36, 0.028), CREAM, { at: [0, 0.36, 0], rot: [Math.PI / 2, 0, 0] })
-    .add(ring(0.17, 0.05), CREAM, { at: [0, 1.03, 0], rot: [Math.PI / 2, 0, 0] })
-    // Backpack with bedroll, pan and a lit lantern
-    .add(box(), LEATHER, { at: [0, 0.76, 0.35], scale: [0.36, 0.38, 0.2], top: '#8a5a38' })
-    .add(box(), DARK_LEATHER, { at: [0, 0.89, 0.36], scale: [0.38, 0.15, 0.23] })
-    .add(box(), BRASS, { at: [0, 0.8, 0.48], scale: [0.05, 0.07, 0.02], finish: 'metal' })
-    .add(rod(0.08, 0.08, 0.46, 16), '#4f8a7a', { at: [0, 1.03, 0.35], rot: [0, 0, Math.PI / 2] })
-    .add(ring(0.082, 0.014), DARK_LEATHER, { at: [0.13, 1.03, 0.35], rot: [0, Math.PI / 2, 0], mirror: true })
-    .add(rod(0.05, 0.05, 0.1, 8), '#ffd673', { at: [-0.25, 0.68, 0.36], finish: 'glow' })
-    .add(cone(0.065, 0.06, 8), BRASS, { at: [-0.25, 0.76, 0.36], finish: 'metal' })
-    .add(rod(0.06, 0.06, 0.025, 8), BRASS, { at: [-0.25, 0.62, 0.36], finish: 'metal' })
-    .add(ring(0.27, 0.025), DARK_LEATHER, { at: [0.12, 0.84, 0.03], rot: [0, Math.PI / 2, 0], scale: [1, 0.8, 1], mirror: true });
-  belt(torso, 0.58, 0.32, 1);
-  pouch(torso, [0.28, 0.5, -0.14]);
+    .add(lathe([[0.001, 1.0], [0.15, 0.98], [0.25, 0.86], [0.285, 0.7], [0.28, 0.58]]), COAT, { finish: 'cloth', top: COAT_LIGHT })
+    .add(ball(18, 12), '#6b4a3a', { at: [0, 0.52, 0], scale: [0.25, 0.16, 0.23] });
+  // Coat tails, open at the front
+  plumage(torso, [{ y: 0.62, rx: 0.27, rz: 0.265, count: 9, length: 0.38, width: 0.27, flare: 0.2 }, { y: 0.62, rx: 0.265, rz: 0.26, count: 9, length: 0.37, width: 0.27, flare: 0.16 }], [COAT, '#35686e'], { from: 0.32, to: Math.PI * 2 - 0.32, geometry: flatPlume, top: COAT_LIGHT });
+  // Leather collar, crossed straps with silver rings, wide belt and two satchels
+  plumage(torso, [{ y: 1.0, rx: 0.17, rz: 0.16, count: 11, length: 0.18, width: 0.15, flare: 0.75 }], [LEATHER, '#7d5034'], { geometry: flatPlume, top: '#a06a42' });
+  torso.add(ring(0.3, 0.03), LEATHER, { at: [0, 0.8, 0], rot: [Math.PI / 2, 0.7, 0], scale: [1, 0.93, 1.6] });
+  torso.add(ring(0.045, 0.014), SILVER, { at: [-0.12, 0.9, -0.255], rot: [0.2, 0.3, 0], finish: 'metal' });
+  torso.add(ring(0.04, 0.013), SILVER, { at: [0.13, 0.9, -0.25], rot: [0.2, -0.3, 0], finish: 'metal' });
+  torso.add(rod(0.295, 0.295, 0.1, 28), LEATHER, { at: [0, 0.62, 0], top: '#8a5a38' });
+  torso.add(ring(0.065, 0.02), SILVER, { at: [0, 0.62, -0.305], finish: 'metal' });
+  pouch(torso, [0.23, 0.53, -0.21], 0.085, -0.75);
+  pouch(torso, [-0.23, 0.53, -0.21], 0.085, 0.75);
+  // On his back: a pack, a bedroll and rolled maps
+  torso.add(box(), LEATHER, { at: [0, 0.76, 0.33], scale: [0.33, 0.32, 0.17], top: '#8a5a38' });
+  torso.add(ball(18, 10), DARK_LEATHER, { at: [0, 0.89, 0.34], scale: [0.19, 0.08, 0.12] });
+  torso.add(ring(0.032, 0.01), SILVER, { at: [0, 0.8, 0.43], finish: 'metal' });
+  torso.add(rod(0.07, 0.07, 0.42, 16), '#7d8f4e', { at: [0, 0.57, 0.35], rot: [0, 0, Math.PI / 2] });
+  torso.add(ring(0.072, 0.013), DARK_LEATHER, { at: [0.12, 0.57, 0.35], rot: [0, Math.PI / 2, 0], mirror: true });
+  torso.add(rod(0.032, 0.032, 0.42, 10), BONE, { at: [0.12, 1.0, 0.33], rot: [0.1, 0, -0.3] });
+  torso.add(rod(0.028, 0.028, 0.38, 10), '#d8c394', { at: [0.05, 0.98, 0.35], rot: [0.15, 0, -0.12] });
 
   const head = new Kit()
-    .add(ball(), SKIN, { scale: [0.25, 0.22, 0.23] })
-    .add(ball(12, 8), SKIN, { at: [0.25, -0.01, 0.01], scale: [0.05, 0.07, 0.04], mirror: true })
-    .add(ball(12, 8), '#e08a72', { at: [0.15, -0.035, -0.165], scale: [0.055, 0.04, 0.04], mirror: true })
-    .add(ball(16, 12), '#e2917a', { at: [0, -0.01, -0.25], scale: [0.075, 0.068, 0.075] })
-    // Moustache, eyebrows
-    .add(limb([[0, -0.065, -0.25], [0.1, -0.1, -0.25], [0.21, -0.08, -0.2], [0.26, -0.03, -0.17]], [0.04, 0.05, 0.032, 0.006], 10), BEARD_LIGHT, { mirror: true })
-    .add(limb([[0.05, 0.105, -0.215], [0.12, 0.13, -0.2], [0.2, 0.095, -0.15]], [0.022, 0.03, 0.01], 8), BEARD, { mirror: true });
-  // Beard: thick locks that meet in a point.
-  for (let i = -3; i <= 3; i++) {
-    const a = i * 0.33;
-    const long = 0.4 - Math.abs(i) * 0.055;
-    head.add(limb([[Math.sin(a) * 0.22, -0.07, -Math.cos(a) * 0.19], [Math.sin(a) * 0.2, -0.07 - long * 0.5, -0.05 - Math.cos(a) * 0.2], [Math.sin(a) * 0.09, -0.08 - long, -0.02 - Math.cos(a) * 0.21]], [0.075, 0.075, 0.012], 10),
-      i % 2 ? BEARD : BEARD_LIGHT);
+    .add(ball(28, 20), SKIN, { scale: [0.29, 0.255, 0.26] })
+    .add(ball(14, 10), BLUSH, { at: [0.17, -0.055, -0.175], scale: [0.07, 0.052, 0.05], mirror: true })
+    .add(ball(16, 12), BLUSH, { at: [0, -0.015, -0.275], scale: [0.066, 0.052, 0.06] })
+    // Pointed ears
+    .add(limb([[0.24, -0.01, 0.0], [0.36, 0.03, 0.02], [0.47, 0.055, 0.05], [0.57, 0.04, 0.09]], [0.05, 0.085, 0.05, 0.005], 12), SKIN, { scale: [1, 1, 0.6], mirror: true })
+    .add(limb([[0.29, 0.0, -0.05], [0.37, 0.025, -0.055], [0.47, 0.05, -0.005]], [0.02, 0.055, 0.015], 10), BLUSH, { scale: [1, 1, 0.6], mirror: true })
+    // Moustache and eyebrows
+    .add(limb([[0, -0.07, -0.28], [0.09, -0.095, -0.28], [0.19, -0.13, -0.235], [0.26, -0.12, -0.19]], [0.035, 0.045, 0.032, 0.005], 10), BEARD_LIGHT, { mirror: true })
+    .add(limb([[0.06, 0.115, -0.245], [0.13, 0.14, -0.225], [0.21, 0.1, -0.17]], [0.017, 0.024, 0.008], 8), BEARD, { mirror: true });
+  // Beard in two layers of locks, and hair at the sides and back
+  for (const [count, spread, length, radius, tone, out] of [[9, 0.36, 0.3, 0.062, BEARD, 0], [7, 0.34, 0.4, 0.06, BEARD_LIGHT, 0.02]]) {
+    for (let i = 0; i < count; i++) {
+      const k = i - (count - 1) / 2;
+      const a = k * spread;
+      const l = length * (1 - Math.abs(k) * 0.13);
+      const x = Math.sin(a), z = Math.cos(a);
+      const curl = i % 2 ? 0.02 : -0.02;
+      head.add(limb([[x * 0.25, -0.09 + Math.abs(k) * 0.012, -z * (0.215 + out)], [x * 0.23 + curl, -0.1 - l * 0.5, -0.03 - z * (0.225 + out)], [x * 0.11, -0.1 - l, -0.02 - z * (0.225 + out)]], [radius, radius, 0.01], 9), tone, { top: BEARD_LIGHT });
+    }
   }
-  head.add(ring(0.035, 0.014), BRASS, { at: [0, -0.38, -0.235], rot: [Math.PI / 2, 0, 0], finish: 'metal' });
-  // Hat with a tired tip, and goggles on the brim
-  head.add(lathe([[0.36, 0.09], [0.31, 0.12], [0.26, 0.15], [0.25, 0.2]]), COAT, { finish: 'cloth' });
-  head.add(limb([[0, 0.13, 0.01], [0, 0.32, 0.03], [0.01, 0.49, 0.09], [0.02, 0.56, 0.22], [0.02, 0.5, 0.33]], [0.255, 0.2, 0.13, 0.065, 0.02], 20), COAT, { top: color });
-  head.add(ball(12, 8), BRASS, { at: [0.02, 0.48, 0.35], scale: 0.04, finish: 'metal' });
-  head.add(ring(0.25, 0.026), DARK_LEATHER, { at: [0, 0.19, 0.015], rot: [Math.PI / 2, 0, 0], scale: [1, 1, 1.5] });
-  head.add(rod(0.075, 0.075, 0.06, 18), BRASS, { at: [0.09, 0.2, -0.235], rot: [Math.PI / 2, 0, 0.1], finish: 'metal', mirror: true });
-  head.add(ball(14, 8), '#6fd3d0', { at: [0.09, 0.2, -0.265], scale: [0.058, 0.058, 0.022], finish: 'gloss', mirror: true });
-  eyes(head, { x: 0.095, y: 0.045, z: -0.175, size: 0.058, iris: '#f6f3ea', pupil: [0.55, 0.62], lid: SKIN, lidOpen: 0.4, lidTilt: 0.05, turn: 0.2 });
+  plumage(head, [{ y: 0.06, rx: 0.285, rz: 0.265, count: 11, length: 0.3, width: 0.14, flare: 0.05 }], [BEARD, '#7a5d47', BEARD_LIGHT], { from: 1.25, to: Math.PI * 2 - 1.25, top: BEARD_LIGHT });
+  for (let i = -2; i <= 2; i++) head.add(feather, i % 2 ? BEARD : BEARD_LIGHT, { at: [i * 0.055, 0.2, -0.225], rot: [0.12, -i * 0.2, i * 0.25], order: 'YXZ', scale: [0.075, 0.12, 0.05], finish: 'cloth' });
+  head.add(ring(0.032, 0.013), SILVER, { at: [0, -0.4, -0.27], rot: [Math.PI / 2, 0, 0], finish: 'metal' });
+  // Floppy hat: gold on one side, teal on the other, with a striped tail that hangs to the side.
+  const gold = new THREE.Color(GOLD), teal = new THREE.Color(TEAL), rust = new THREE.Color('#a8552c'), plum = new THREE.Color('#5a3344');
+  const patch = (p, n, c) => {
+    const side = Math.min(1, Math.max(0, (p.x + p.z * 0.25 - 0.01) * 12 + 0.5));
+    c.copy(teal).lerp(gold, side).multiplyScalar(0.85 + n.y * 0.2);
+    const along = Math.max(0, -p.x - 0.12);
+    if (along > 0 && p.y > 0.3) c.lerp(Math.sin((along - p.y * 0.55) * 75) > 0 ? rust : plum, Math.min(1, along * 14));
+  };
+  head.add(ring(0.262, 0.085), TEAL, { at: [0, 0.19, 0.01], rot: [Math.PI / 2 - 0.08, 0, 0], scale: [1.04, 1, 0.95], paint: patch });
+  head.add(limb([[0, 0.18, 0.01], [0.01, 0.36, 0.03], [-0.05, 0.53, 0.06], [-0.2, 0.64, 0.12], [-0.37, 0.58, 0.17], [-0.42, 0.42, 0.18]], [0.265, 0.235, 0.17, 0.12, 0.085, 0.05], 22), TEAL, { paint: patch });
+  head.add(ball(14, 10), '#b0306a', { at: [-0.425, 0.35, 0.18], scale: [0.06, 0.08, 0.06], finish: 'gloss' });
+  // Silver brooch with a blue stone
+  head.add(ring(0.08, 0.018), SILVER, { at: [0, 0.23, -0.335], rot: [0.12, 0, 0], scale: [1, 1.12, 1], finish: 'metal' });
+  head.add(ball(14, 10), '#1d2c3a', { at: [0, 0.23, -0.325], scale: [0.072, 0.08, 0.02], finish: 'gloss' });
+  head.add(new THREE.OctahedronGeometry(1), CYAN, { at: [0, 0.23, -0.345], scale: [0.036, 0.055, 0.02], finish: 'glow' });
+  eyes(head, { x: 0.115, y: 0.04, z: -0.195, size: 0.072, white: '#f6f3ea', iris: '#2f9fb8', pupil: [0.36, 0.38], lid: SKIN, lidOpen: 0.5, lidTilt: -0.1, turn: 0.25 });
 
   const leg = new Kit()
-    .add(limb([[0, 0.02, 0], [0, -0.16, 0], [0, -0.3, 0]], [0.12, 0.1, 0.09]), '#4a3a5e')
-    .add(rod(0.11, 0.1, 0.14, 14), LEATHER, { at: [0, -0.3, 0] })
-    .add(ring(0.11, 0.022), '#8a5a38', { at: [0, -0.24, 0], rot: [Math.PI / 2, 0, 0] })
-    .add(ball(16, 10), LEATHER, { at: [0, -0.385, -0.06], scale: [0.115, 0.085, 0.18] })
-    .add(box(), DARK_LEATHER, { at: [0, -0.445, -0.05], scale: [0.2, 0.03, 0.32] });
+    .add(limb([[0, 0.02, 0], [0, -0.14, 0], [0, -0.3, 0]], [0.12, 0.11, 0.1]), '#4a332a', { top: '#5e4236' })
+    .add(ring(0.098, 0.026), '#3a2720', { at: [0, -0.2, 0], rot: [Math.PI / 2, 0, 0] })
+    .add(rod(0.112, 0.1, 0.15, 14), '#4d3426', { at: [0, -0.31, 0], top: LEATHER })
+    .add(ball(18, 10), '#4d3426', { at: [0, -0.39, -0.06], scale: [0.115, 0.08, 0.18], top: LEATHER })
+    .add(rod(0.115, 0.12, 0.03, 18), '#2e2019', { at: [0, -0.445, -0.055], scale: [1, 1, 1.55] });
 
   const arm = new Kit()
-    .add(limb([[0, 0, 0], [0.04, -0.15, 0.02], [0, -0.31, -0.03]], [0.09, 0.09, 0.08]), COAT, { top: color })
-    .add(ring(0.075, 0.028), CREAM, { at: [0, -0.31, -0.03], rot: [Math.PI / 2, 0, 0] })
-    .add(ball(12, 8), '#8a5a38', { at: [0, -0.38, -0.035], scale: 0.075 });
+    .add(limb([[0, 0.02, 0], [0.04, -0.13, 0.02], [0, -0.28, 0]], [0.09, 0.095, 0.09]), COAT, { top: COAT_LIGHT })
+    .add(rod(0.1, 0.112, 0.1, 14), LEATHER, { at: [0.005, -0.28, 0], top: '#8a5a38' })
+    .add(ball(12, 8), SKIN, { at: [0, -0.38, 0], scale: 0.072 });
 
-  // Tinker's hammer
+  // Twisted staff with a crystal. It is held in the middle.
+  const twist = (phase) => Array.from({ length: 9 }, (_, i) => [Math.cos(i * 1.5 + phase) * 0.016, Math.sin(i * 1.5 + phase) * 0.016, 0.56 - i * 0.155]);
   const weapon = new Kit()
-    .add(rod(0.028, 0.032, 0.8), WOOD, { at: [0, 0, -0.27], rot: [Math.PI / 2, 0, 0] })
-    .add(rod(0.11, 0.11, 0.34, 8), '#7e858f', { at: [0, 0, -0.68], finish: 'metal' })
-    .add(rod(0.125, 0.125, 0.06, 8), BRASS, { at: [0, 0.15, -0.68], finish: 'metal' })
-    .add(rod(0.125, 0.125, 0.06, 8), BRASS, { at: [0, -0.15, -0.68], finish: 'metal' })
-    .add(ring(0.034, 0.014), color, { at: [0, 0, -0.48], scale: [1, 1, 3] });
+    .add(limb(twist(0), [0.022, 0.03, 0.03, 0.034], 8), '#5a3626')
+    .add(limb(twist(Math.PI), [0.02, 0.028, 0.03, 0.034], 8), '#7a4c32')
+    .add(limb(twist(1.6), [0.012, 0.018, 0.018, 0.02], 6), '#8fae3e');
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    weapon.add(limb([[Math.cos(a) * 0.03, Math.sin(a) * 0.03, -0.64], [Math.cos(a) * 0.085, Math.sin(a) * 0.085, -0.74], [Math.cos(a) * 0.065, Math.sin(a) * 0.065, -0.84]], [0.024, 0.022, 0.006], 7), '#7a4c32');
+  }
+  weapon.add(rod(0.055, 0.075, 0.12, 6), CYAN, { at: [0, 0, -0.8], rot: [-Math.PI / 2, 0, 0], finish: 'glow' });
+  weapon.add(cone(0.075, 0.13, 6), '#d6fbff', { at: [0, 0, -0.925], rot: [-Math.PI / 2, 0, 0], finish: 'glow' });
+  weapon.add(ring(0.036, 0.013), color, { at: [0, 0, -0.45], scale: [1, 1, 3] });
 
-  return { torso, head, headAt: [0, 1.22, -0.03], leg, legAt: [0.14, 0.46, 0], arm, armAt: [0.27, 0.93, 0], weapon, shield: shield(color, BRASS) };
+  // Map in the other hand
+  const map = new Kit().add(box(), '#dcc48f', { scale: [0.3, 0.34, 0.012], top: '#f0e0b4' });
+  for (const [x, y, w, h] of [[-0.06, 0.08, 0.1, 0.006], [-0.01, 0.03, 0.006, 0.1], [0.05, -0.02, 0.12, 0.006], [0.1, -0.07, 0.006, 0.1], [-0.05, -0.08, 0.006, 0.09], [-0.08, -0.04, 0.07, 0.006]]) {
+    map.add(box(), '#7a5a34', { at: [x, y, 0], scale: [w, h, 0.016] });
+  }
+  map.add(ball(8, 6), '#c8432f', { at: [0.09, 0.09, 0], scale: [0.018, 0.018, 0.01] });
+
+  return { size: 0.93, torso, head, headAt: [0, 1.2, -0.03], leg, legAt: [0.135, 0.46, 0], arm, armAt: [0.265, 0.91, 0], weapon, map, hold: STAFF, dome: color };
 }
 
-// ---------------------------------------------------------------- Joints and movement
+// ---------------------------------------------------------------- Holding and swinging
+
+// Where the right hand is, how the weapon points, and where the left hand goes.
+// pitch: 0 points forward, 1.57 straight up. yaw: positive points to the hero's left.
+// left: distance behind the right hand along the grip; negative is towards the head of the weapon.
+const LONGSWORD = {
+  idle: { x: 0.17, y: 0.68, z: -0.33, pitch: 1.05, yaw: -0.4, left: 0.2 },
+  windup: { x: 0.14, y: 1.3, z: -0.12, pitch: 2.35, yaw: -0.1, left: 0.2 },
+  strike: { x: 0.0, y: 0.78, z: -0.5, pitch: -0.3, yaw: 0.15, left: 0.2 },
+  block: { x: 0.4, y: 0.86, z: -0.42, pitch: 0.28, yaw: 1.42, left: -0.72 },
+};
+const WARHAMMER = {
+  idle: { x: 0.33, y: 0.84, z: -0.34, pitch: 2.05, yaw: -0.45, left: 0.24 },
+  windup: { x: 0.16, y: 1.45, z: -0.1, pitch: 2.5, yaw: 0, left: 0.24 },
+  strike: { x: 0.02, y: 0.72, z: -0.55, pitch: -0.35, yaw: 0.05, left: 0.24 },
+  block: { x: 0.36, y: 0.8, z: -0.48, pitch: 0.42, yaw: 1.35, left: -0.6 },
+};
+const CLUB = {
+  idle: { x: 0.44, y: 0.63, z: -0.2, pitch: 0.75, yaw: -0.3 },
+  windup: { x: 0.36, y: 1.3, z: 0.02, pitch: 2.3, yaw: 0 },
+  strike: { x: 0.12, y: 0.76, z: -0.44, pitch: -0.3, yaw: 0.3 },
+  block: { x: 0.46, y: 0.66, z: -0.12, pitch: 0.9, yaw: -0.3 },
+};
+const STAFF = {
+  idle: { x: 0.44, y: 0.6, z: -0.22, pitch: 1.5, yaw: -0.2 },
+  windup: { x: 0.38, y: 1.12, z: 0.05, pitch: 2.2, yaw: 0 },
+  strike: { x: 0.16, y: 0.8, z: -0.42, pitch: 0.0, yaw: 0.12 },
+  block: { x: 0.3, y: 1.12, z: -0.3, pitch: 1.5, yaw: 0 },
+};
 
 const ease = (from, to, dt, rate) => from + (to - from) * (1 - Math.exp(-rate * dt));
+const DOWN = new THREE.Vector3(0, -1, 0);
+const ARM_LENGTH = 0.39;
+
+// Points an arm at a spot, stretching it a little if needed.
+function reachFor(arm, target) {
+  const d = target.clone().sub(arm.position);
+  const length = d.length();
+  arm.quaternion.setFromUnitVectors(DOWN, d.divideScalar(length));
+  arm.scale.y = Math.min(1.45, Math.max(0.8, length / ARM_LENGTH));
+}
+
+function createDome(color) {
+  const uniforms = { uTime: { value: 0 }, uPower: { value: 0 }, uFlash: { value: 0 }, uColor: { value: new THREE.Color(color) } };
+  const material = new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec3 vNormal2; varying vec3 vView; varying vec3 vPos;
+      void main() {
+        vPos = position;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vNormal2 = normalize(normalMatrix * normal);
+        vView = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `uniform float uTime, uPower, uFlash; uniform vec3 uColor;
+      varying vec3 vNormal2; varying vec3 vView; varying vec3 vPos;
+      // Distance to the edge of a honeycomb cell.
+      float comb(vec2 p) {
+        const vec2 s = vec2(1.0, 1.7320508);
+        vec2 a = mod(p, s) - s * 0.5;
+        vec2 b = mod(p + s * 0.5, s) - s * 0.5;
+        vec2 g = abs(dot(a, a) < dot(b, b) ? a : b);
+        return 0.5 - max(dot(g, normalize(s)), g.x);
+      }
+      void main() {
+        float rim = pow(1.0 - abs(dot(vNormal2, vView)), 2.2);
+        vec2 uv = vec2(atan(vPos.x, vPos.z) * 3.1831, asin(clamp(vPos.y, -1.0, 1.0)) * 4.0);
+        float lines = 1.0 - smoothstep(0.0, 0.07, comb(uv));
+        float wave = 0.5 + 0.5 * sin(vPos.y * 9.0 - uTime * 5.0);
+        float strength = rim * 0.85 + lines * (0.14 + 0.3 * wave) + 0.05 + uFlash * 0.8;
+        gl_FragColor = vec4(mix(uColor, vec3(1.0), rim * 0.35 + uFlash * 0.6), strength * uPower);
+      }`,
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.62), material);
+  mesh.visible = false;
+  return { mesh, uniforms };
+}
+
+// A few jagged bolts to flick between.
+function createLightning() {
+  const rand = random(77);
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  return Array.from({ length: 5 }, () => {
+    const kit = new Kit();
+    for (let b = 0; b < 3; b++) {
+      const a = rand() * Math.PI * 2;
+      let p = new THREE.Vector3(Math.cos(a) * 0.13, Math.sin(a) * 0.17, rand() * 0.16 - 0.08);
+      const drift = p.clone().normalize();
+      for (let i = 0; i < 5; i++) {
+        const next = p.clone().addScaledVector(drift, 0.055).add(new THREE.Vector3(rand() - 0.5, rand() - 0.5, rand() - 0.5).multiplyScalar(0.13));
+        const d = next.clone().sub(p);
+        const middle = p.clone().add(next).multiplyScalar(0.5);
+        const width = 0.013 * (1 - i / 6);
+        kit.add(rod(width, width, d.length() * 1.1, 4), i < 2 ? '#f0dcff' : '#b06cff', { at: middle.toArray(), rot: pointing(...d.toArray()), finish: 'glow' });
+        p = next;
+      }
+    }
+    return kit.build({ glow: material });
+  });
+}
 
 /** Builds hero number `index` and returns { root, pose(fighter, dt, time) }. */
 export function createHero(index) {
   const hero = HEROES[index];
   const kits = hero.build(hero);
   const root = new THREE.Group();
+  // Flips turn around the middle of the body, not the feet.
+  const middle = new THREE.Group();
+  middle.position.y = 0.8;
+  middle.scale.setScalar(kits.size);
+  middle.position.y *= kits.size;
   const body = new THREE.Group();
-  root.add(body);
+  middle.add(body);
+  root.add(middle);
 
   const joint = (kit, [x, y, z], parent = body, mirrored = false) => {
     const group = new THREE.Group();
@@ -364,17 +581,28 @@ export function createHero(index) {
   const legs = [joint(kits.leg, kits.legAt), joint(kits.leg, kits.legAt, body, true)];
   const armR = joint(kits.arm, kits.armAt);
   const armL = joint(kits.arm, kits.armAt, body, true);
-  const weapon = joint(kits.weapon, [0, -0.39, -0.04], armR);
-  const shieldJoint = joint(kits.shield, [-0.46, 0.72, -0.05]);
+  const weapon = joint(kits.weapon, [0, 0, 0]);
+  weapon.rotation.order = 'YXZ';
+  const shield = kits.shield && joint(kits.shield, [0, 0, 0]);
+  const map = kits.map && joint(kits.map, [0, 0, 0]);
   const tail = kits.tail && joint(kits.tail, kits.tailAt);
   const wings = kits.wing && [joint(kits.wing, kits.wingAt), joint(kits.wing, kits.wingAt, body, true)];
+  const dome = kits.dome && createDome(kits.dome);
+  if (dome) root.add(dome.mesh);
+  const bolts = kits.lightning && createLightning();
+  bolts?.forEach((bolt) => { bolt.position.set(...kits.lightning); weapon.add(bolt); });
 
+  const { hold } = kits;
+  const grip = { left: 0, ...hold.idle };
+  const hand = new THREE.Vector3();
+  const other = new THREE.Vector3();
   let walk = 0;
   let stride = 0;
   let guard = 0;
   let air = 0;
-  let swingArm = 0.25;
-  let swingWrist = 0.9;
+  let flip = 0; // seconds left of the double-jump flip
+  let airJumps = 1;
+  const FLIP = 0.45;
 
   return {
     root,
@@ -386,9 +614,18 @@ export function createHero(index) {
       air = ease(air, f.grounded ? 0 : 1, dt, 14);
       const step = Math.sin(walk);
 
-      legs[0].rotation.x = step * 0.8 * stride + air * 0.6;
-      legs[1].rotation.x = -step * 0.8 * stride - air * 0.4;
-      body.position.y = Math.abs(Math.cos(walk)) * 0.05 * stride;
+      if (f.airJumps < airJumps) flip = FLIP;
+      airJumps = f.airJumps;
+      flip = f.grounded ? 0 : Math.max(0, flip - dt);
+      const turn = 1 - flip / FLIP;
+      // Sledge beats his wings instead of flipping, the gnome spins like a top.
+      middle.rotation.set(0, 0, 0);
+      if (flip > 0 && !wings) middle.rotation[dome ? 'y' : 'x'] = -Math.PI * 2 * turn * turn * (3 - 2 * turn);
+
+      const tuck = flip > 0 && !wings && !dome ? 0.9 : 0;
+      legs[0].rotation.x = step * 0.8 * stride + air * 0.6 + tuck;
+      legs[1].rotation.x = -step * 0.8 * stride - air * 0.4 + tuck * 2;
+      const bob = Math.abs(Math.cos(walk)) * 0.05 * stride;
       body.rotation.z = step * 0.04 * stride;
       torso.scale.y = 1 + breathe * 0.012;
       head.position.y = kits.headAt[1] + breathe * 0.012 - guard * 0.05;
@@ -398,44 +635,71 @@ export function createHero(index) {
       if (f.down > 0) {
         const t = Math.min(1, (f.stats.downTime - f.down) * 3.5);
         body.rotation.x = t * t * 1.5;
-        body.position.y = t * 0.24;
+        body.position.set(0, -0.8 + t * 0.24, 0);
       } else {
         const lean = f.stun > 0 ? 0.35 : (-f.speed / 7) * 0.16;
         body.rotation.x = ease(body.rotation.x, lean, dt, 16);
+        body.position.set(0, -0.8 + bob, 0);
       }
 
-      // Swing: lift the weapon overhead, then bring it down in front.
-      let arm = 0.25 - step * 0.35 * stride + air * 0.7;
-      let wrist = 0.7;
-      let spread = 0.38;
-      let twist = 0;
+      // Weapon: carried, lifted, brought down, or held up to block.
+      let goal = f.blocking ? hold.block : hold.idle;
       let rate = 16;
+      let twist = 0;
       if (f.attackTime >= 0) {
         const { windup, active } = f.stats;
-        rate = 45;
-        spread = 0.05;
-        if (f.attackTime < windup) [arm, wrist, twist] = [2.6, -0.2, -0.35];
-        else if (f.attackTime < windup + active + 0.08) [arm, wrist, twist] = [1.15, -1.5, 0.4];
+        rate = 42;
+        if (f.attackTime < windup) [goal, twist] = [hold.windup, -0.3];
+        else if (f.attackTime < windup + active + 0.08) [goal, twist] = [hold.strike, 0.35];
       }
-      swingArm = ease(swingArm, arm, dt, rate);
-      swingWrist = ease(swingWrist, wrist, dt, rate);
-      armR.rotation.set(swingArm, 0, ease(armR.rotation.z, spread, dt, rate));
-      weapon.rotation.x = swingWrist;
+      for (const key in goal) grip[key] = ease(grip[key], goal[key], dt, rate);
       torso.rotation.y = ease(torso.rotation.y, twist, dt, rate);
+      const carried = goal === hold.idle ? 1 : 0;
+      const kick = f.blockedFlash * 0.7;
+      hand.set(grip.x, grip.y + breathe * 0.008 + bob * 0.5, grip.z + kick - step * 0.07 * stride * carried);
+      weapon.position.copy(hand);
+      weapon.rotation.set(grip.pitch + step * 0.05 * stride * carried, grip.yaw, 0);
+      reachFor(armR, hand);
 
-      // Shield: carried at the side, raised in front to block.
-      const kick = f.blockedFlash * 0.8;
-      armL.rotation.set(0.25 + step * 0.35 * stride + guard * 1.05, -guard * 0.5, -0.12);
-      shieldJoint.position.set(-0.46 + guard * 0.34, 0.72 + guard * 0.12, -0.05 - guard * 0.5 + kick);
-      shieldJoint.rotation.y = (Math.PI / 2) * (1 - guard);
+      if (shield) {
+        // Carried at the side, raised in front to block.
+        shield.position.set(-0.47 + guard * 0.37, 0.7 + guard * 0.14, -0.08 - guard * 0.44 + kick + step * 0.05 * stride);
+        shield.rotation.y = (Math.PI / 2) * (1 - guard);
+        other.set(shield.position.x + 0.05 * (1 - guard), shield.position.y, shield.position.z + 0.06 * guard);
+      } else if (map) {
+        // The free hand holds the map, and goes up when casting the dome.
+        other.set(-0.4 + guard * 0.05, 0.6 + guard * 0.55, -0.2 + step * 0.1 * stride);
+        map.position.set(other.x - 0.1, other.y - 0.02, other.z - 0.06);
+        map.rotation.set(-0.2, -0.45, 0.2 + guard * 0.5);
+      } else {
+        // Second hand on the same weapon.
+        other.set(0, 0, grip.left).applyEuler(weapon.rotation).add(hand);
+      }
+      reachFor(armL, other);
 
       if (tail) tail.rotation.set(air * 0.5, Math.sin(time * 1.8 + walk * 0.5) * (0.2 + stride * 0.15), 0);
       wings?.forEach((wing, i) => {
         // Folded down the back on the ground, spread and beating in the air.
         const side = i ? -1 : 1;
-        const beat = Math.sin(time * 26) * 0.55 * air;
-        wing.rotation.set(0.12 * (1 - air), side * (-0.5 + air * 0.35), side * (-0.95 - breathe * 0.02 + air * 1.25 + beat));
+        const beat = Math.sin(time * 24) * (0.35 + (flip > 0 ? 0.5 : 0)) * air;
+        wing.rotation.set(0.12 * (1 - air), side * (-0.55 + air * 0.4), side * (-0.92 - breathe * 0.02 + air * 1.35 + beat));
       });
+      if (dome) {
+        const { mesh, uniforms } = dome;
+        mesh.visible = guard > 0.02;
+        mesh.scale.setScalar(0.3 + guard * 1.0);
+        mesh.position.y = 0.52;
+        uniforms.uTime.value = time;
+        uniforms.uPower.value = guard;
+        uniforms.uFlash.value = f.blockedFlash * 4;
+      }
+      if (bolts) {
+        // Crackles now and then, and all the time while fighting.
+        const busy = f.attackTime >= 0 || f.blocking || flip > 0;
+        const tick = Math.floor(time * 16);
+        const on = busy || tick % 23 < 7;
+        bolts.forEach((bolt, i) => { bolt.visible = on && tick % bolts.length === i; });
+      }
     },
   };
 }

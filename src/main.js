@@ -14,7 +14,7 @@ const world = createWorld();
 const views = world.fighters.map((f, i) => createFighterView(f, i, scene));
 
 // The heroes line up behind the title until someone joins.
-let lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }), i, scene));
+let lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i), i, scene));
 const players = []; // { device, fighter, chase, hud }
 const idleCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 220);
 
@@ -42,7 +42,7 @@ function join(device, inputs) {
   }
   if (players.length >= MAX_PLAYERS) return;
   const index = players.length;
-  const fighter = createFighter('player', PLAYER_SPAWNS[index]);
+  const fighter = createFighter('player', PLAYER_SPAWNS[index], index);
   world.fighters.push(fighter);
   views.push(createFighterView(fighter, index, scene));
   players.push({ device, fighter, chase: createChaseCamera(fighter), hud: createHud(index) });

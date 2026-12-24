@@ -1,6 +1,7 @@
 // Short-lived bits: stone chips, dust puffs and sparks.
 import * as THREE from '../vendor/three.module.js';
 import { boulder } from './kit.js';
+import { HEROES } from './heroes.js';
 
 class Pool {
   #next = 0;
@@ -85,12 +86,16 @@ export function createEffects(scene) {
     play(event) {
       const at = event;
       if (event.type === 'land' || event.type === 'jump') puff(at, 6, 1.8, 0.13);
+      if (event.type === 'airjump') {
+        puff(at, 8, 2.4, 0.12);
+        burst(sparks, 8, at, { speed: 2.2, up: 0.6, size: 0.06, life: 0.35, gravity: 2, colors: [HEROES[event.fighter.hero].color, '#ffffff'] });
+      }
       if (event.type === 'slam') {
         puff({ x: at.x, y: 0.15, z: at.z }, 22, 6, 0.32);
         burst(chips, 14, { x: at.x, y: 0.2, z: at.z }, { speed: 3.5, up: 5, size: 0.1, life: 0.9, gravity: 16, colors: STONE });
       }
       if (event.type === 'hit') {
-        burst(sparks, 12, at, { speed: 5, up: 2.5, size: 0.075, life: 0.3, gravity: 4, colors: ['#ffd36b', '#fff3cf', '#ff9a3c'] });
+        burst(sparks, 12, at, { speed: 5, up: 2.5, size: 0.075, life: 0.3, gravity: 4, colors: event.by.kind === 'player' ? [HEROES[event.by.hero].color, '#ffffff', '#ffd36b'] : ['#ffd36b', '#fff3cf', '#ff9a3c'] });
         if (event.kind === 'rock') burst(chips, 8, at, { speed: 3.5, up: 4, size: 0.1, life: 0.8, gravity: 16, colors: STONE });
       }
       if (event.type === 'block') burst(sparks, 26, at, { speed: 7, up: 3, size: 0.085, life: 0.4, gravity: 6, colors: ['#bfeaff', '#ffffff', '#ffd36b'] });

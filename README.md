@@ -2,7 +2,14 @@
 
 A simple third-person splitscreen game for kids, for 1 to 4 players on one screen. This is still a test setup: one forest clearing and three rock monsters to fight together.
 
-Player 1 is the kobold, 2 the owlin, 3 the goblin and 4 the gnome. They differ only in looks. Players can't hurt each other.
+| Player | Hero | Weapon | Block |
+| --- | --- | --- | --- |
+| 1 | Blinx the kobold | Two-handed longsword | With the sword |
+| 2 | Sledge the owlin | Warhammer | With the hammer |
+| 3 | Rang the goblin | Club | Shield |
+| 4 | Muddletop the gnome | Staff | A magic dome that covers all sides |
+
+Apart from the dome they play the same. Players can't hurt each other.
 
 Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Blocking the slam from the front dazes them. After five hits they fall into a heap, and a few seconds later they pull themselves back together.
 
@@ -10,11 +17,11 @@ Rock monsters are bigger and slower than the heroes. They chase anyone close by,
 | --- | --- | --- | --- |
 | Join | A | Space | Enter |
 | Move and turn | Left stick or D-pad | WASD | Arrows |
-| Jump | A | Space | Enter |
+| Jump (again in the air for a double jump) | A | Space | Enter |
 | Attack | X | F | . |
 | Block (hold) | B | G | / |
 
-Pushing the stick sideways turns the character and the camera. Pulling it down walks backwards without turning around. Blocking only works against hits from the front.
+Pushing the stick sideways turns the character and the camera. Pulling it down walks backwards without turning around. Blocking only works against hits from the front, except for Muddletop's dome.
 
 ## Run it
 
