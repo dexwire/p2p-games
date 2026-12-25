@@ -13,6 +13,20 @@ Tapping the left button runs through three attacks, and the third is the stronge
 
 The top button switches hero. Several players can play the same one: each player keeps their own colour, shown as a ring on the ground, on the name tag and on the map. Players can't hurt each other.
 
+## Adventure and free play
+
+The menu offers both. **Adventure** is chosen at first, until someone has finished it. Everyone plays the hero of the chapter, learns their moves with pictures, and then does one gathering and one combat quest. That opens the next part of the valley.
+
+| Chapter | Hero | Opens |
+| --- | --- | --- |
+| 1 | Muddletop | The field, where a calm rock monster is there to practise on, and the forest |
+| 2 | Rang | The goblin village and the snow |
+| 3 | Blinx | The caves: the kobold colony and the crystals |
+| 4 | Sledge | The volcano |
+| 5 | Any | The way up to the owls' island. Getting there ends the adventure |
+
+Walls of light stand around the closed sections, and the round map shows them dark. The adventure is saved on the device after every quest. **Free play** has every hero, place and quest from the start.
+
 ## The map
 
 - **Grubble Green**, the goblin village in the middle. The goblins stop and talk to heroes who come close, in emoji only. Rock monsters can't get in.
@@ -102,6 +116,7 @@ The game lowers its sharpness by itself when a device can't keep up.
 - `src/pickups.js`: the things to gather.
 - `src/shots.js`: stones, magic balls and bombs in flight.
 - `src/quests.js`: what the villagers ask for, the pay, and where to go next. No drawing.
+- `src/campaign.js`: the chapters of the adventure, the lessons and the saved progress. `src/zones.js`: the sections of the map and the walls around closed ones. Neither draws anything. `src/veil.js` draws the walls.
 - `src/trail.js`: finds the way on foot for the arrow. No drawing.
 - `src/guide.js`: the arrow, the beam and the signs over villagers.
 - `src/shop.js`, `src/cosmetics.js`, `src/wallet.js`: the shop panel, the things in it with their prices, and the saved gold.

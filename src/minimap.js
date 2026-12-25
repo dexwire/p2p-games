@@ -38,10 +38,24 @@ export function createMinimap(element, survey, caves, radius) {
     ctx.strokeStyle = '#fbf4e2cc';
     ctx.stroke();
   }
+  // What is still closed lies in the dark.
+  const plain = document.createElement('canvas');
+  plain.width = plain.height = size;
+  plain.getContext('2d').drawImage(canvas, 0, 0);
   const dots = [];
   const at = (v) => `${(50 + (v / radius) * 50).toFixed(1)}%`;
   const marks = [];
   return {
+    /** gates: which sections are open, see zones.js. */
+    shade(gates) {
+      ctx.drawImage(plain, 0, 0);
+      if (!gates.locked) return;
+      const step = 2, at = (i) => ((i + step / 2) / size) * 2 * radius - radius;
+      ctx.fillStyle = '#1c1a33d9';
+      for (let j = 0; j < size; j += step) {
+        for (let i = 0; i < size; i += step) if (!gates.isOpenOutside(at(i), at(j))) ctx.fillRect(i, j, step, step);
+      }
+    },
     /** marks: [{ x, z, sign }], emoji for quests and the shop. */
     update(players, wanted) {
       for (let i = 0; i < Math.max(wanted.length, marks.length); i++) {

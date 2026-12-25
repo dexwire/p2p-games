@@ -119,6 +119,7 @@ export function createFighter(kind, spawn, hero = 0) {
     special: Infinity, // seconds since B was last used for a dash or bomb
     specialBuffer: 0, blockHeld: false, gliding: false,
     stun: 0, safe: 0, down: 0, rest: 0, wander: null, talking: null, taunter: null, taunt: 0, provoking: null, blockedFlash: 0,
+    barred: 0, // above 0 while the wall of a closed section is in the way
     ride: null, // in the whirlwind or the balloon, see rides.js
   };
 }
@@ -214,7 +215,7 @@ function stepFighter(f, input, dt, world) {
   const under = land.under(f.x, f.y, f.z);
   const T = TUNING;
   const tick = (key) => { f[key] = Math.max(0, f[key] - dt); };
-  if (f.freeze === 0) ['comboTime', 'stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'specialBuffer', 'coyote', 'dash', 'dashRest'].forEach(tick);
+  if (f.freeze === 0) ['comboTime', 'stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'specialBuffer', 'coyote', 'dash', 'dashRest', 'barred'].forEach(tick);
   const moves = movesOf(f);
   const threw = f.special >= BOMB.throwTime;
   if (f.freeze === 0) f.special += dt;
@@ -222,7 +223,8 @@ function stepFighter(f, input, dt, world) {
   if (f.down > 0) {
     tick('down');
     // A heap of rocks waits until nobody is standing next to it.
-    if (f.kind === 'rock' && f.down < 1 && world.fighters.some((p) => p.kind === 'player' && !levelsApart(p, f) && Math.hypot(p.x - f.x, p.z - f.z) < 10)) f.down = 1;
+    if (f.kind === 'rock' && f.spawn.calm) f.down = Math.min(f.down, 4);
+    else if (f.kind === 'rock' && f.down < 1 && world.fighters.some((p) => p.kind === 'player' && !levelsApart(p, f) && Math.hypot(p.x - f.x, p.z - f.z) < 10)) f.down = 1;
     if (f.down === 0) {
       comeBack(f, land);
       emit(events, 'return', f);
@@ -358,6 +360,7 @@ function stepFighter(f, input, dt, world) {
     dz = f.dashZ * dt;
   }
   const length = Math.hypot(dx, dz);
+  const from = { x: f.x, y: f.y, z: f.z };
   if (length > 0) {
     const height = (x, z) => land.height(x, z, under);
     const here = height(f.x, f.z);
@@ -418,6 +421,8 @@ function stepFighter(f, input, dt, world) {
     f.coyote = f.jumpBuffer = f.dash = 0;
     emit(events, 'bounce', f);
   }
+
+  if (f.kind === 'player' && land.gates?.hold(f, from)) f.barred = 0.4;
 
   if (f.kind === 'player') {
     const out = under ? null : land.lava(f.x, f.y, f.z);
@@ -795,7 +800,7 @@ function comeBack(f, land) {
   const under = land.under(x, y, z);
   // Someone in a cave wakes up in a cave, and someone outside wakes up outside.
   const far = (c) => Math.hypot(c.x - x, c.z - z) + ((c.under ?? false) === under ? 0 : 1000);
-  const camp = land.camps.reduce((a, b) => (far(a) <= far(b) ? a : b));
+  const camp = land.camps.filter((c) => !land.gates || land.gates.isOpen(c.x, land.height(c.x, c.z, c.under), c.z)).reduce((a, b) => (far(a) <= far(b) ? a : b));
   const a = (f.player ?? 0) * 1.57 + 0.8; // each player has a side of the fire
   f.x = camp.x + Math.sin(a) * 2;
   f.z = camp.z + Math.cos(a) * 2;
@@ -845,7 +850,7 @@ function rockInput(f, { fighters, land }, dt) {
   f.rest = Math.max(0, f.rest - dt);
   f.taunt = Math.max(0, f.taunt - dt);
   if (f.taunt === 0 || f.taunter?.down > 0 || (f.taunter && inVillage(f.taunter))) f.taunter = null;
-  if (f.attackTime >= 0) return NEUTRAL;
+  if (f.attackTime >= 0 || f.spawn.calm) return NEUTRAL;
 
   let target = f.taunter;
   let best = f.stats.sight;
