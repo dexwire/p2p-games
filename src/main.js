@@ -15,6 +15,8 @@ import { rings, stick } from './buttons.js';
 import { trailsOf } from './trail.js';
 import { BADGES, CHAPTERS, advance, createLessons, learn, lessonOf, loadProgress, openIn, saveProgress, taskOf } from './campaign.js';
 import { createVeils } from './veil.js';
+import { CHAPTER_SCENES } from './scenes.js';
+import { createTheater } from './theater.js';
 import { createShop } from './shop.js';
 import { saveWallets, walletOf } from './wallet.js';
 import { createAudio } from './audio.js';
@@ -41,7 +43,11 @@ const veils = createVeils(scene, land);
 const audio = createAudio(document.querySelector('#sound'), land);
 
 // The heroes line up behind the title menu.
-const lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i), i, scene));
+const lineUp = (i) => createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i);
+const posers = HEROES.map((_, i) => lineUp(i));
+const lineup = posers.map((f, i) => createFighterView(f, i, scene, land));
+// They are also the actors in the scenes of the adventure.
+const theater = createTheater(document.querySelector('#scene'), { land, scene, effects, shots, audio, heroes: posers.map((fighter, i) => ({ fighter, view: lineup[i] })), extras: villagers });
 const players = []; // sorted by slot: { slot: 0 to 3, which gives the colour and the wallet, device, fighter, chase, hud, wallet, shop, guide, outfit: what the hero wears now, looks: the heroes built so far }
 const idleCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
 
@@ -138,6 +144,19 @@ function beginLessons(player) {
   player.lessons = createLessons(tale && tale.step === 0 ? CHAPTERS[tale.chapter].lessons : []);
 }
 
+// A short film without the players, and then what comes next. begin: opens the new part of the map, somewhere in the middle.
+function showScene(name, begin, done) {
+  const theirs = players.map((p) => views[world.fighters.indexOf(p.fighter)]);
+  theirs.forEach((v) => v.remove());
+  hudRoot.hidden = true;
+  theater.show(name, begin, () => {
+    theirs.forEach((v) => v.show());
+    hudRoot.hidden = false;
+    settle = 30;
+    done();
+  });
+}
+
 function showCard() {
   const { hero, signs: news, picture } = CHAPTERS[tale.chapter];
   const badges = BADGES.map((sign, i) => `<b class="${i < tale.chapter ? 'won' : i === tale.chapter ? 'now' : ''}">${i > tale.chapter ? '🔒' : sign}</b>`).join('');
@@ -153,11 +172,9 @@ function nextChapter() {
     tale = null;
     saveProgress(Object.assign(saved, { chapter: 0, step: 0, done: true }));
     menu.prefer(1);
-    setUp();
-    menu.open('chapter', { heading: '🎉 🏆 🎉', body: `<figure class="scene"><img src="./pictures/swap.webp" alt="" width="480" height="300"><figcaption>🌈 🗺️ 🔓</figcaption></figure><p class="badges">${BADGES.map((b) => `<b class="won">${b}</b>`).join('')}</p>` });
+    showScene('ending', setUp, () => menu.open('chapter', { heading: '🎉 🏆 🎉', body: `<figure class="scene"><img src="./pictures/swap.webp" alt="" width="480" height="300"><figcaption>🌈 🗺️ 🔓</figcaption></figure><p class="badges">${BADGES.map((b) => `<b class="won">${b}</b>`).join('')}</p>` }));
     return;
   }
-  setUp();
   const { hero, start } = CHAPTERS[tale.chapter];
   for (const player of players) {
     if (player.shop.open) player.shop.close();
@@ -165,7 +182,12 @@ function nextChapter() {
     if (start) place(player);
     beginLessons(player);
   }
-  showCard();
+  const film = CHAPTER_SCENES[tale.chapter];
+  if (film) showScene(film, setUp, showCard);
+  else {
+    setUp();
+    showCard();
+  }
 }
 
 // Counts what the players learn, and notices the end of a chapter.
@@ -252,7 +274,10 @@ function leave(player) {
   benched[player.slot] = player;
   player.hud.el.remove();
   if (!players.length) {
-    lineup.forEach((v) => v.show());
+    lineup.forEach((v, i) => {
+      Object.assign(posers[i], lineUp(i));
+      v.show();
+    });
     menu.open('title');
   }
   layout();
@@ -287,7 +312,19 @@ const menu = createMenu(document.querySelector('#menu'), {
   adventure(device) {
     tale = { chapter: saved.chapter, step: saved.step };
     begin(device);
-    showCard();
+    if (tale.step > 0 || !CHAPTER_SCENES[tale.chapter]) {
+      showCard();
+      return;
+    }
+    menu.close();
+    const chapter = () => showScene(CHAPTER_SCENES[tale.chapter], setUp, showCard);
+    if (tale.chapter > 0) {
+      land.gates.set(openIn(tale.chapter - 1)); // it opens during the scene
+      chapter();
+    } else {
+      land.gates.set(null);
+      showScene('opening', setUp, chapter);
+    }
   },
   go() {
     for (const p of players) p.held = p.leaving = true;
@@ -449,6 +486,14 @@ function visitVillage(player, state, dt) {
 
 function update(dt, seconds) {
   const inputs = pollInputs();
+  if (theater.playing) {
+    theater.update(inputs, dt, seconds);
+    views.forEach((v, i) => { if (world.fighters[i].kind !== 'player') v.update(dt, seconds); });
+    effects.update(dt);
+    environment.update(seconds, world.balloon);
+    veils.update(dt, seconds, true);
+    return;
+  }
   const inMenu = menu.page !== null;
   if (inMenu) menu.update(inputs, dt);
   else {
@@ -597,6 +642,21 @@ function updateHud({ fighter: f, hud, wallet }, input) {
 }
 
 function draw(dt, time) {
+  if (theater.playing) {
+    const { camera, focus } = theater;
+    theater.frame(innerWidth / innerHeight);
+    views.forEach((v, i) => {
+      const f = world.fighters[i];
+      // Nobody stands in front of the camera.
+      if (Math.hypot(f.x - camera.position.x, f.z - camera.position.z) < 3.8) v.hide();
+      else v.cull(camera, focus);
+    });
+    environment.prepare(camera, focus, focus.cut ? 100 : dt, (innerHeight * renderer.getPixelRatio()) / 700);
+    renderer.setViewport(0, 0, innerWidth, innerHeight);
+    renderer.setScissor(0, 0, innerWidth, innerHeight);
+    renderer.render(scene, camera);
+    return;
+  }
   rects.forEach((r, i) => {
     let camera = idleCamera;
     let focus = players[i]?.fighter;

@@ -550,7 +550,7 @@ function collide(f, land, under = land.under(f.x, f.y, f.z)) {
     f.x *= land.radius / away;
     f.z *= land.radius / away;
   }
-  if (f.kind === 'rock') {
+  if (f.kind === 'rock' && !f.spawn.anywhere) {
     // Monsters never get into a village.
     for (const { x, z, r, under: below = false } of land.havens) {
       const d = Math.hypot(f.x - x, f.z - z);

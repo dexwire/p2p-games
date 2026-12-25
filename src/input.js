@@ -62,7 +62,7 @@ function readKeyboard(k) {
 
 let previous = new Map();
 
-/** Returns a Map of device id -> state. jump, attack, swap and start are true only on the frame they are pressed. */
+/** Returns a Map of device id -> state. jump, attack, swap and start are true only on the frame they are pressed. jumpHeld stays true. */
 export function pollInputs() {
   const raw = new Map();
   for (const pad of navigator.getGamepads?.() ?? []) {
@@ -77,6 +77,7 @@ export function pollInputs() {
     result.set(id, {
       ...now,
       jump: now.jump && !before?.jump,
+      jumpHeld: now.jump,
       attack: now.attack && !before?.attack,
       swap: now.swap && !before?.swap,
       start: now.start && !before?.start,

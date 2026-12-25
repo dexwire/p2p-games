@@ -107,7 +107,7 @@ function dye(geometry, dyes) {
 export const SPEECH = 5;
 
 // Speech bubble on a small canvas. It turns to face every camera by itself.
-function createBubble() {
+export function createBubble(layer = SPEECH) {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 256;
@@ -116,7 +116,7 @@ function createBubble() {
   map.colorSpace = THREE.SRGBColorSpace;
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
   sprite.center.set(0.5, 0);
-  sprite.layers.set(SPEECH);
+  sprite.layers.set(layer);
   let shown = null;
   const say = (emoji) => {
     if (emoji === shown) return;
@@ -131,7 +131,9 @@ function drawBubble(ctx, emoji) {
   ctx.clearRect(0, 0, 640, 256);
   ctx.fillStyle = '#fbf4e2';
   ctx.beginPath();
-  ctx.roundRect(8, 56, 624, 170, 60);
+  const signs = emoji.split(' ');
+  const wide = Math.min(624, 142 * signs.length + 56);
+  ctx.roundRect(320 - wide / 2, 56, wide, 170, 60);
   ctx.moveTo(285, 226);
   ctx.lineTo(320, 254);
   ctx.lineTo(355, 226);
@@ -140,7 +142,6 @@ function drawBubble(ctx, emoji) {
   ctx.font = '104px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const signs = emoji.split(' ');
   signs.forEach((sign, i) => ctx.fillText(sign, 320 + (i - (signs.length - 1) / 2) * 142, 146));
 }
 
