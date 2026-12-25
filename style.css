@@ -60,7 +60,7 @@ figcaption .rings, figcaption .stick, figcaption .start-button { font-size: clam
 /* The fourth player's name starts beside the round map, not under it. */
 [data-players="4"] .view:nth-of-type(4) .tag { margin-left: calc(clamp(96px, 17vmin, 168px) / 2 - 4px); }
 
-.moves { position: absolute; bottom: 16%; left: 50%; display: flex; align-items: center; gap: 22px; width: max-content; max-width: 94%; margin: 0; padding: 6px 24px; border-radius: 99px; background: #fbf4e2; font-size: clamp(28px, 5vmin, 42px); line-height: 1.25; opacity: 0; transform: translateX(-50%); animation: arrive 6s ease-in-out; }
+.moves { position: absolute; bottom: 5%; left: 50%; display: flex; align-items: center; gap: 22px; width: max-content; max-width: 94%; margin: 0; padding: 6px 24px; border-radius: 99px; background: #fbf4e2; font-size: clamp(28px, 5vmin, 42px); line-height: 1.25; opacity: 0; transform: translateX(-50%); animation: arrive 6s ease-in-out; }
 /* Above the map, or in the empty quarter */
 [data-players="2"] #join-hint { top: auto; bottom: calc(clamp(96px, 17vmin, 168px) + 28px); }
 [data-players="3"] #join-hint { top: 75%; left: 75%; scale: 1.5; }
