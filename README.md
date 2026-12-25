@@ -49,10 +49,10 @@ Twelve villagers have a ❗ over their head. Walk up and press the left button t
 
 | Who | Quest | Gold for each |
 | --- | --- | --- |
-| Goblins, in the village | Monsters in the forest, the snow and at the volcano | 10, 15, 20 |
-| Kobolds, in the colony | Monsters in the crystal cavern | 25 |
-| | Fire stones from the volcano 🔥 | 9 |
-| | Lost rings in the crystal cavern 💍 | 11 |
+| Goblins, in the village | Monsters in the forest, the snow and at the volcano | 10, 15, 25 |
+| Kobolds, in the colony | Monsters in the crystal cavern | 20 |
+| | Fire stones from the volcano 🔥 | 11 |
+| | Lost rings in the crystal cavern 💍 | 9 |
 | Gnomes, at the oak | Mushrooms in the forest 🍄 | 5 |
 | | Herbs from the snow 🌿 | 7 |
 | | Monsters in the forest | 10 |
@@ -66,7 +66,7 @@ The tailor by the purple and yellow stall (🛍️) sells hats, glasses, neckwea
 
 ## Rock monsters
 
-Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Sledge and Muddletop can block the slam, which dazes them. Raising a block also makes the closest monster go for the blocker, for as long as the block is held and 4 seconds more. A mark over its head shows who drew it. A monster hit from far away also comes after whoever did it. Those in the forest have 6 hearts, in the snow 8, at the volcano 10, and in the crystal cavern 12. Then they fall into a heap for a minute, and longer if a hero is standing close by.
+Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Sledge and Muddletop can block the slam, which dazes them. Raising a block also makes the closest monster go for the blocker, for as long as the block is held and 4 seconds more. A mark over its head shows who drew it. A monster hit from far away also comes after whoever did it. Those in the forest have 6 hearts, in the snow 8, in the crystal cavern 10, and at the volcano 12. Then they fall into a heap for a minute, and longer if a hero is standing close by.
 
 ## Controls
 

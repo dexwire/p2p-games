@@ -87,7 +87,7 @@ const STEEPEST = 1.25; // rise over run that can still be walked up
 const GNOME = 3;
 
 // Tougher monsters further from home.
-const ROCK_HEARTS = { forest: 6, snow: 8, volcano: 10, crystal: 12 };
+const ROCK_HEARTS = { forest: 6, snow: 8, crystal: 10, volcano: 12 };
 
 const NEUTRAL = { x: 0, y: 0, jump: false, attack: false, block: false };
 
