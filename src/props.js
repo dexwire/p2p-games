@@ -3,6 +3,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { Kit, ball, boulder, box, brick, cone, limb, plume, ring, rod } from './kit.js';
 import { noise, random } from './noise.js';
+import { hatKit } from './cosmetics.js';
 
 const MOSS = new THREE.Color('#7d9a45');
 const SNOW = new THREE.Color('#f4f8ff');
@@ -324,16 +325,24 @@ function stall({ seed }) {
   const kit = new Kit().add(box(), TIMBER_LIGHT, { at: [0, 0.98, 0], scale: [3, 0.12, 1.5], top: '#b58a5c' });
   kit.add(box(), TIMBER, { at: [0, 0.48, 0], scale: [2.8, 0.95, 1.3] });
   for (const x of [-1.4, 1.4]) for (const z of [-0.65, 0.65]) kit.add(rod(0.06, 0.06, 2.8, 7), TIMBER, { at: [x, 1.4, z] });
-  const cloth = seed ? ['#4c8fa8', '#f3ead2'] : ['#c4503c', '#f3ead2'];
+  const cloth = seed ? ['#4c8fa8', '#f3ead2'] : ['#7a4f9a', '#f2c14e'];
   for (let i = 0; i < 8; i++) {
     const x = -1.58 + (i + 0.5) * 0.395;
     kit.add(box(), cloth[i % 2], { at: [x, 2.85, 0], rot: [-0.16, 0, 0], scale: [0.395, 0.05, 1.9] });
     kit.add(leaf, cloth[i % 2], { at: [x, 2.72, -0.95], scale: [0.4, 0.32, 0.2], finish: 'cloth' });
   }
+  if (!seed) {
+    // The shop: hats to try on
+    ['tophat', 'flowers', 'crown', 'cowboy', 'party'].forEach((name, i) => {
+      const x = -1.15 + i * 0.575;
+      kit.add(rod(0.03, 0.03, 0.4, 6), TIMBER, { at: [x, 1.2, 0] }).add(ball(12, 8), '#e6cfa8', { at: [x, 1.42, 0], scale: [0.13, 0.12, 0.13] });
+      kit.include(hatKit(name), { at: [x, 1.48, 0], scale: 0.145 });
+    });
+    return kit;
+  }
   for (let i = 0; i < 26; i++) {
     const x = -1.2 + (i % 9) * 0.3, z = -0.45 + Math.floor(i / 9) * 0.4;
-    if (seed) kit.add(limb([[x - 0.12, 1.1, z], [x, 1.17, z + 0.04], [x + 0.13, 1.1, z]], [0.05, 0.09, 0.05], 7), '#c98a45', { top: '#eab672' });
-    else kit.add(ball(9, 7), pick(['#d8452f', '#7fa63c', '#e8a33c'], rand), { at: [x, 1.14, z], scale: 0.115 });
+    kit.add(limb([[x - 0.12, 1.1, z], [x, 1.17, z + 0.04], [x + 0.13, 1.1, z]], [0.05, 0.09, 0.05], 7), '#c98a45', { top: '#eab672' });
   }
   return kit;
 }

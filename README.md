@@ -22,6 +22,12 @@ Y switches hero. Several players can play the same one: each player keeps their 
 
 A hero who runs out of hearts wakes up at the closest campfire.
 
+## Quests, gold and the shop
+
+Three villagers have a ❗ over their head: one for the forest, one for the mountain and one for the volcano. Walk up and press X to take their quest: 1 to 3 rock monsters in that place. Everyone works on the same quests. A golden arrow by each hero and a beam of light show the way to the closest goal, and the map shows the monsters. When it is done, the arrow leads back to the villager. Press X there, and every player gets the full pay: 10 gold for each forest monster, 15 in the snow and 20 at the volcano.
+
+The tailor by the purple and yellow stall (🛍️) sells hats, glasses, neckwear and trails. Press X, choose with left and right, and press A to buy, put on or take off. B leaves. The others can play on meanwhile. Gold and clothes belong to the player number, fit every hero, and stay saved in the browser on that device.
+
 ## Rock monsters
 
 Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Sledge and Muddletop can block the slam, which dazes them. Raising a block also makes the closest monster go for the blocker, for as long as the block is held and 4 seconds more. A mark over its head shows who drew it. A monster hit from far away also comes after whoever did it. Those in the forest have 6 hearts, in the snow 8, and at the volcano 10. Then they fall into a heap for a minute, and longer if a hero is standing close by.
@@ -36,8 +42,12 @@ Rock monsters are bigger and slower than the heroes. They chase anyone close by,
 | Attack | X | F | . |
 | Special move | B | G | / |
 | Next hero | Y | E | , |
+| Talk, shop | X | F | . |
+| Sound on or off | | M | M |
 
 Pushing the stick sideways turns the character and the camera. Pulling it down walks backwards without turning around. Blocking only works against hits from the front, except for Muddletop's dome.
+
+Some browsers keep the sound off until someone clicks or presses a key once. The 🔇 button in the corner turns yellow when that is needed.
 
 ## Run it
 
@@ -54,6 +64,10 @@ The game lowers its sharpness by itself when a device can't keep up.
 - `src/environment.js`, `src/props.js`, `src/effects.js`: the ground, trees, houses, light, weather, dust and sparks.
 - `src/minimap.js`: the small round map.
 - `src/shots.js`: stones, magic balls and bombs in flight.
+- `src/quests.js`: what the villagers ask for, the pay, and where to go next. No drawing.
+- `src/guide.js`: the arrow, the beam and the signs over villagers.
+- `src/shop.js`, `src/cosmetics.js`, `src/wallet.js`: the shop panel, the things in it with their prices, and the saved gold.
+- `src/sounds.js`: how every sound is made. There are no sound files. `src/audio.js` plays them, and makes up the music.
 - `src/kit.js`, `src/noise.js`: the shapes and patterns that all models are built from. There are no model or image files.
 - `src/scene.js`: puts the drawn world together, plus the cameras.
 - `src/main.js`: joining, splitscreen and the game loop.

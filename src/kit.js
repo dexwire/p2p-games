@@ -185,6 +185,26 @@ export class Kit {
     }
   }
 
+  /** Adds everything in another kit, moved, turned and resized. */
+  include(kit, { at = [0, 0, 0], rot = [0, 0, 0], scale = 1 } = {}) {
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3().setScalar(scale));
+    const p = new THREE.Vector3();
+    for (const [finish, data] of kit.parts) {
+      if (!this.parts.has(finish)) this.parts.set(finish, { positions: [], normals: [], colors: [], index: [] });
+      const out = this.parts.get(finish);
+      const start = out.positions.length / 3;
+      for (let i = 0; i < data.positions.length; i += 3) {
+        p.fromArray(data.positions, i).applyMatrix4(matrix);
+        out.positions.push(p.x, p.y, p.z);
+        p.fromArray(data.normals, i).transformDirection(matrix);
+        out.normals.push(p.x, p.y, p.z);
+        out.colors.push(data.colors[i], data.colors[i + 1], data.colors[i + 2]);
+      }
+      for (const i of data.index) out.index.push(start + i);
+    }
+    return this;
+  }
+
   /** The merged shapes, by finish. */
   geometries() {
     return new Map([...this.parts].map(([finish, data]) => {

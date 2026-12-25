@@ -5,6 +5,7 @@ import { BOMB, DASH, ROLL, swingOf } from './sim.js';
 import { Kit, ball, box, cone, lathe, limb, plume, pointing, ring, rod, shell } from './kit.js';
 import { random } from './noise.js';
 import { bombKit } from './shots.js';
+import { itemById } from './cosmetics.js';
 
 // moves: what A, X and B do, shown on screen. The rules are in sim.js.
 export const HEROES = [
@@ -153,7 +154,8 @@ function blinx({ color }) {
     .add(cone(0.05, 0.16, 4), STEEL, { at: [0, 0, -1.1], rot: [-Math.PI / 2, 0, 0], scale: [0.32, 1, 1], finish: 'metal' })
     .add(box(), '#7f8896', { at: [0, 0, -0.45], scale: [0.042, 0.018, 0.62], finish: 'metal' });
 
-  return { size: 1, torso, head, headAt: [0, 1.36, -0.05], leg, legAt: [0.14, 0.5, 0], arm, armAt: [0.3, 1.02, 0], weapon, tail, tailAt: [0, 0.56, 0.17], hold: LONGSWORD };
+  return { size: 1, torso, head, headAt: [0, 1.36, -0.05], leg, legAt: [0.14, 0.5, 0], arm, armAt: [0.3, 1.02, 0], weapon, tail, tailAt: [0, 0.56, 0.17], hold: LONGSWORD,
+    fit: { eyes: { x: 0.155, y: 0.065, z: -0.17, size: 0.088, turn: 0.5 }, hat: { y: 0.15, z: 0.02, size: 0.225 }, neck: { y: 1.12, r: 0.185, front: -0.25 } } };
 }
 
 // ---------------------------------------------------------------- Sledge the owlin
@@ -255,7 +257,8 @@ function sledge({ color }) {
     .add(cone(0.05, 0.14, 6), BRONZE, { at: [0, 0, -0.98], rot: [-Math.PI / 2, 0, 0], finish: 'metal' })
     .add(new THREE.OctahedronGeometry(1), color, { at: [0.105, 0, -0.82], scale: [0.02, 0.055, 0.04], finish: 'glow', mirror: true });
 
-  return { size: 1.1, torso, head, headAt: [0, 1.46, -0.03], leg, legAt: [0.15, 0.48, 0], arm, armAt: [0.39, 1.08, -0.01], weapon, wing, wingTip, wingAt: [0.15, 1.1, 0.24], hold: WARHAMMER, lightning: [0, 0, -0.82] };
+  return { size: 1.1, torso, head, headAt: [0, 1.46, -0.03], leg, legAt: [0.15, 0.48, 0], arm, armAt: [0.39, 1.08, -0.01], weapon, wing, wingTip, wingAt: [0.15, 1.1, 0.24], hold: WARHAMMER, lightning: [0, 0, -0.82],
+    fit: { eyes: { x: 0.128, y: 0.01, z: -0.27, size: 0.09, turn: 0.28 }, hat: { y: 0.19, z: 0.02, size: 0.255 }, neck: { y: 1.27, r: 0.26, front: -0.4 } } };
 }
 
 // ---------------------------------------------------------------- Rang the goblin
@@ -355,7 +358,8 @@ function rang({ color }) {
     .add(ring(0.034, 0.013), DARK_LEATHER, { at: [FORK.x, 0, FORK.z + 0.05], scale: [1, 1, 1.8], mirror: true })
     .add(cone(0.02, 0.07, 6), BONE, { at: [0.055, 0, -0.12], rot: [0, 0, -Math.PI / 2], mirror: true });
 
-  return { size: 0.97, torso, head, headAt: [0, 1.29, -0.04], leg, legAt: [0.13, 0.47, 0], arm, armAt: [0.28, 0.99, 0], weapon, hold: SLINGSHOT };
+  return { size: 0.97, torso, head, headAt: [0, 1.29, -0.04], leg, legAt: [0.13, 0.47, 0], arm, armAt: [0.28, 0.99, 0], weapon, hold: SLINGSHOT,
+    fit: { eyes: { x: 0.12, y: 0.035, z: -0.21, size: 0.096, turn: 0.27 }, hat: { y: 0.24, z: 0.04, size: 0.335 }, neck: { y: 1.05, r: 0.21, front: -0.29 } } };
 }
 
 // ---------------------------------------------------------------- Muddletop the gnome
@@ -417,13 +421,14 @@ function muddletop({ color }) {
     const along = Math.max(0, -p.x - 0.12);
     if (along > 0 && p.y > 0.3) c.lerp(Math.sin((along - p.y * 0.55) * 75) > 0 ? rust : plum, Math.min(1, along * 14));
   };
-  head.add(ring(0.262, 0.085), TEAL, { at: [0, 0.19, 0.01], rot: [Math.PI / 2 - 0.08, 0, 0], scale: [1.04, 1, 0.95], paint: patch });
-  head.add(limb([[0, 0.18, 0.01], [0.01, 0.36, 0.03], [-0.05, 0.53, 0.06], [-0.2, 0.64, 0.12], [-0.37, 0.58, 0.17], [-0.42, 0.42, 0.18]], [0.265, 0.235, 0.17, 0.12, 0.085, 0.05], 22), TEAL, { paint: patch });
-  head.add(ball(14, 10), '#b0306a', { at: [-0.425, 0.35, 0.18], scale: [0.06, 0.08, 0.06], finish: 'gloss' });
+  const ownHat = new Kit(); // makes way for a hat from the shop
+  ownHat.add(ring(0.262, 0.085), TEAL, { at: [0, 0.19, 0.01], rot: [Math.PI / 2 - 0.08, 0, 0], scale: [1.04, 1, 0.95], paint: patch });
+  ownHat.add(limb([[0, 0.18, 0.01], [0.01, 0.36, 0.03], [-0.05, 0.53, 0.06], [-0.2, 0.64, 0.12], [-0.37, 0.58, 0.17], [-0.42, 0.42, 0.18]], [0.265, 0.235, 0.17, 0.12, 0.085, 0.05], 22), TEAL, { paint: patch });
+  ownHat.add(ball(14, 10), '#b0306a', { at: [-0.425, 0.35, 0.18], scale: [0.06, 0.08, 0.06], finish: 'gloss' });
   // Silver brooch with a blue stone
-  head.add(ring(0.08, 0.018), SILVER, { at: [0, 0.23, -0.335], rot: [0.12, 0, 0], scale: [1, 1.12, 1], finish: 'metal' });
-  head.add(ball(14, 10), '#1d2c3a', { at: [0, 0.23, -0.325], scale: [0.072, 0.08, 0.02], finish: 'gloss' });
-  head.add(new THREE.OctahedronGeometry(1), CYAN, { at: [0, 0.23, -0.345], scale: [0.036, 0.055, 0.02], finish: 'glow' });
+  ownHat.add(ring(0.08, 0.018), SILVER, { at: [0, 0.23, -0.335], rot: [0.12, 0, 0], scale: [1, 1.12, 1], finish: 'metal' });
+  ownHat.add(ball(14, 10), '#1d2c3a', { at: [0, 0.23, -0.325], scale: [0.072, 0.08, 0.02], finish: 'gloss' });
+  ownHat.add(new THREE.OctahedronGeometry(1), CYAN, { at: [0, 0.23, -0.345], scale: [0.036, 0.055, 0.02], finish: 'glow' });
   eyes(head, { x: 0.115, y: 0.04, z: -0.195, size: 0.072, white: '#f6f3ea', iris: '#2f9fb8', pupil: [0.36, 0.38], lid: SKIN, lidOpen: 0.5, lidTilt: -0.1, turn: 0.25 });
 
   const leg = new Kit()
@@ -459,7 +464,8 @@ function muddletop({ color }) {
   }
   map.add(ball(8, 6), '#c8432f', { at: [0.09, 0.09, 0], scale: [0.018, 0.018, 0.01] });
 
-  return { size: 0.93, torso, head, headAt: [0, 1.2, -0.03], leg, legAt: [0.135, 0.46, 0], arm, armAt: [0.265, 0.91, 0], weapon, map, hold: STAFF, dome: color };
+  return { size: 0.93, torso, head, headAt: [0, 1.2, -0.03], leg, legAt: [0.135, 0.46, 0], arm, armAt: [0.265, 0.91, 0], weapon, map, ownHat, hold: STAFF, dome: color,
+    fit: { eyes: { x: 0.115, y: 0.04, z: -0.2, size: 0.076, turn: 0.25 }, hat: { y: 0.14, z: 0.01, size: 0.29 }, neck: { y: 0.96, r: 0.23, front: -0.36 } } };
 }
 
 // ---------------------------------------------------------------- Holding and swinging
@@ -716,6 +722,8 @@ export function createHero(index) {
   const torso = joint(kits.torso, [0, 0, 0]);
   const head = joint(kits.head, kits.headAt);
   const legs = [joint(kits.leg, kits.legAt), joint(kits.leg, kits.legAt, body, true)];
+  const ownHat = kits.ownHat && joint(kits.ownHat, [0, 0, 0], head);
+  const worn = new Map(); // slot -> { id, model }
   const armR = joint(kits.arm, kits.armAt);
   const armL = joint(kits.arm, kits.armAt, body, true);
   const weapon = joint(kits.weapon, [0, 0, 0]);
@@ -775,6 +783,25 @@ export function createHero(index) {
 
   return {
     root,
+    /** wearing: slot -> item id, see cosmetics.js. */
+    wear(wearing) {
+      for (const slot of ['hat', 'face', 'neck']) {
+        const id = wearing[slot];
+        const old = worn.get(slot);
+        if (old?.id === id) continue;
+        if (old) {
+          old.model.removeFromParent();
+          old.model.traverse((o) => o.geometry?.dispose());
+          worn.delete(slot);
+        }
+        const item = id && itemById(id);
+        if (!item) continue;
+        const model = item.build(kits.fit).build();
+        (slot === 'neck' ? torso : head).add(model);
+        worn.set(slot, { id, model });
+      }
+      if (ownHat) ownHat.visible = !worn.has('hat');
+    },
     pose(f, dt, time) {
       const breathe = Math.sin(time * 2.2 + index * 1.7);
       walk += f.speed * dt * 1.9;
