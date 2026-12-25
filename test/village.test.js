@@ -83,7 +83,7 @@ test('things to gather lie in their own biome, apart from each other, and the ar
       for (const { x, y, z } of quest.items) {
         const below = quest.biome === 'crystal';
         assert.equal(land.under(x, y, z), below);
-        assert.equal(placeAt(x, z, below ? land.caves : null), quest.biome);
+        assert.equal(placeAt(x, z, below ? land.caves : null) ?? 'meadow', quest.biome);
         assert.ok(!land.solid(x, y + 0.7, z, 0.5) && !land.lava(x, y, z));
       }
       const [a, b] = quest.items;
@@ -101,11 +101,12 @@ test('things to gather lie in their own biome, apart from each other, and the ar
   }
 });
 
-test('goblins, kobolds and gnomes all have quests', () => {
+test('goblins, kobolds, gnomes and owls all have quests, and owls only want things gathered', () => {
   const { villagers } = createLand();
   const count = {};
+  for (const { giver, thing } of createQuests()) if (villagers[giver].folk === 'owl') assert.ok(thing);
   for (const { giver } of createQuests()) count[villagers[giver].folk] = (count[villagers[giver].folk] ?? 0) + 1;
-  assert.deepEqual(count, { goblin: 3, kobold: 3, gnome: 3 });
+  assert.deepEqual(count, { goblin: 3, kobold: 3, gnome: 3, owl: 3 });
 });
 
 test('the shopkeeper stays at the stall', () => {

@@ -1,6 +1,6 @@
 // The things to gather for a quest: they float, turn and shine until a hero walks into them. The rules are in quests.js.
 import * as THREE from '../vendor/three.module.js';
-import { Kit, ball, cone, limb, plume, ring, rod } from './kit.js';
+import { Kit, ball, box, cone, limb, plume, ring, rod } from './kit.js';
 
 const MODELS = {
   mushroom: () => {
@@ -26,6 +26,36 @@ const MODELS = {
     .add(cone(0.1, 0.09, 6), '#e8b440', { at: [0, 0.28, 0], rot: [Math.PI, 0, 0], finish: 'metal' })
     .add(new THREE.OctahedronGeometry(1), '#d83ab0', { at: [0, 0.39, 0], scale: [0.13, 0.12, 0.13], top: '#ffc4f0', finish: 'crystal' }),
 };
+
+// Flowers, stars and books for the owls
+Object.assign(MODELS, {
+  sunflower: () => {
+    const kit = new Kit().add(limb([[0, -0.42, 0], [0.04, -0.15, 0], [0, 0.12, 0.02]], [0.035, 0.03, 0.03], 7), '#4f8a3a');
+    for (let i = 0; i < 14; i++) kit.add(plume(0.15), '#e89a1c', { at: [0, 0.16, -0.02], rot: [0, 0, (i / 14) * Math.PI * 2], scale: [0.13, 0.33, 0.12], top: '#ffd83c', finish: 'cloth' });
+    kit.add(ball(18, 10), '#5a3420', { at: [0, 0.16, -0.03], scale: [0.15, 0.15, 0.07], top: '#8a5a34' });
+    for (const s of [-1, 1]) kit.add(plume(0.2), '#4f8a3a', { at: [0, -0.22, 0], rot: [0, 0, s * 2], scale: [0.16, 0.26, 0.2], top: '#8fc05a', finish: 'cloth' });
+    return kit;
+  },
+  star: () => {
+    const shape = new THREE.Shape();
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.16 : 0.34;
+      shape[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    const g = new THREE.ExtrudeGeometry(shape, { depth: 0.06, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 3 }).translate(0, 0, -0.03);
+    return new Kit().add(g, '#ffb82c', { top: '#fff0a0', finish: 'glow' });
+  },
+  book: () => {
+    const kit = new Kit().add(box(), '#fbf0d4', { scale: [0.38, 0.52, 0.12] });
+    for (const s of [-1, 1]) kit.add(box(), '#2f5fa8', { at: [0.01, 0, s * 0.08], scale: [0.45, 0.6, 0.035], top: '#5a8ad8' });
+    kit.add(rod(0.09, 0.09, 0.6, 10), '#2f5fa8', { at: [-0.2, 0, 0], scale: [0.6, 1, 1], top: '#5a8ad8' });
+    for (const s of [-1, 1]) {
+      kit.add(ball(14, 10), '#e8b440', { at: [0.03, 0.04, s * 0.1], scale: [0.09, 0.11, 0.02], finish: 'metal' });
+      for (const y of [-0.24, 0.24]) kit.add(box(), '#e8b440', { at: [0.01, y, s * 0.1], scale: [0.4, 0.025, 0.012], finish: 'metal' });
+    }
+    return kit.add(plume(0.02), '#d8492f', { at: [0.08, -0.26, 0], scale: [0.07, 0.2, 0.1], finish: 'cloth' });
+  },
+});
 
 export function createPickups(scene, land) {
   const halo = new THREE.MeshBasicMaterial({ color: '#ffd760', transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });

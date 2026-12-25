@@ -4,11 +4,11 @@
 
 import { biomes } from './land.js';
 
-export const BIOME_SIGNS = { forest: '🌳', snow: '❄️', volcano: '🌋', crystal: '💎' };
+export const BIOME_SIGNS = { forest: '🌳', snow: '❄️', volcano: '🌋', crystal: '💎', meadow: '🌼' };
 const COUNT_SIGNS = ['0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣'];
 const PAY = { forest: 10, snow: 15, volcano: 20, crystal: 25 }; // gold per monster
-export const THINGS = { mushroom: '🍄', herb: '🌿', ember: '🔥', ring: '💍' };
-const THING_PAY = { mushroom: 5, herb: 7, ember: 9, ring: 11 }; // gold each
+export const THINGS = { mushroom: '🍄', herb: '🌿', ember: '🔥', ring: '💍', sunflower: '🌻', star: '⭐', book: '📘' };
+const THING_PAY = { mushroom: 5, herb: 7, ember: 9, ring: 11, sunflower: 5, star: 9, book: 10 }; // gold each
 const GRAB = 1.3; // metres from which a hero picks something up
 const REST = 12; // seconds until someone has a new quest
 
@@ -17,6 +17,7 @@ const QUESTS = [
   [0, 'forest'], [2, 'snow'], [5, 'volcano'], // goblins
   [10, 'crystal'], [11, 'volcano', 'ember'], [12, 'crystal', 'ring'], // kobolds
   [14, 'forest', 'mushroom'], [15, 'snow', 'herb'], [16, 'forest'], // gnomes
+  [17, 'meadow', 'sunflower'], [18, 'snow', 'star'], [19, 'volcano', 'book'], // owls, who only ever ask for things
 ];
 
 /**
@@ -62,7 +63,7 @@ function spotsOf(biome, land) {
   const height = (x, z) => land.height(x, z, under);
   const free = (x, z) => {
     const y = height(x, z);
-    if (Math.hypot(x, z) > land.radius - 4 || land.under(x, y, z) !== under || land.lava(x, y, z)) return false;
+    if (Math.hypot(x, z) > land.radius - 4 || (biome === 'meadow' && Math.hypot(x - start.x, z - start.z) > 38) || land.under(x, y, z) !== under || land.lava(x, y, z)) return false;
     return [0.7, 1.4].every((up) => !land.solid(x, y + up, z, 0.6));
   };
   const queue = [];
@@ -110,9 +111,9 @@ export function gather(quests, heroes, land, random = Math.random) {
   return taken;
 }
 
-/** The campfire closest to the monsters of a biome. */
+/** The campfire closest to the monsters of a biome. The meadow has none, and its things lie in the open field. */
 function campOf(biome, land) {
-  const home = land.monsters.find((m) => m.biome === biome);
+  const home = land.monsters.find((m) => m.biome === biome) ?? land.ways.whirl[0];
   const far = (c) => Math.hypot(c.x - home.x, c.z - home.z);
   return land.camps.slice(1).filter((c) => Boolean(c.under) === Boolean(home.under)).reduce((a, b) => (far(a) < far(b) ? a : b));
 }
@@ -183,6 +184,15 @@ function upstairs(hero, goal, land) {
 function wayTo(hero, goal, land) {
   const below = land.under(hero.x, hero.y, hero.z), deep = land.under(goal.x, goal.y, goal.z);
   const straight = Math.hypot(goal.x - hero.x, goal.z - hero.z);
+  const up = land.aloft(hero.x, hero.y, hero.z), high = land.aloft(goal.x, goal.y, goal.z);
+  if (high && !up) {
+    // To the owls: out of the caves first, then to the whirlwind or the balloon, whichever is closer.
+    const ends = [land.ways.whirl[0], land.ways.balloon[0]];
+    const [ride] = ends.sort((a, b) => Math.hypot(a.x - hero.x, a.z - hero.z) - Math.hypot(b.x - hero.x, b.z - hero.z));
+    return wayTo(hero, ride, land);
+  }
+  // From the island, straight on and over the edge
+  if (up && !deep) return { via: goal, beam: goal, dist: straight };
   if (below && deep) return { via: land.caves.next(hero, goal), beam: goal, dist: straight };
   if (!below && !deep && goal.y > hero.y - 1) {
     const via = upstairs(hero, goal, land);

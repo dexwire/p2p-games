@@ -18,6 +18,7 @@ const TUNES = {
   volcano: { notes: [0, 3, 5, 7, 10, 12, 15], bass: [0, 3, -2, 0], beat: 0.5, voice: 'string', rest: [4, 8] },
   crystal: { notes: [7, 11, 14, 16, 19, 23, 26, 28], bass: [0, 4, -3, 2], beat: 0.7, voice: 'bell', rest: [3, 6] },
   colony: { notes: [0, 3, 5, 7, 10, 12, 15, 17], bass: [0, 5, 3, 7], beat: 0.3, voice: 'string', rest: [2, 5] },
+  sky: { notes: [4, 7, 9, 12, 14, 16, 19, 21, 24], bass: [5, 0, 9, 7], beat: 0.5, voice: 'bell', rest: [2, 5] },
 };
 
 function readMuted() {
@@ -130,7 +131,7 @@ export function createAudio(button, land) {
       let near = Infinity;
       for (const f of listeners) {
         const dx = at.x - f.x, dz = at.z - f.z;
-        const dist = Math.hypot(dx, dz);
+        const dist = Math.hypot(dx, (at.y ?? f.y) - f.y, dz);
         if (dist >= near) continue;
         near = dist;
         side = dist < 0.5 ? 0 : ((dx * Math.cos(f.yaw) - dz * Math.sin(f.yaw)) / dist) * Math.min(1, dist / 6);
@@ -163,6 +164,9 @@ export function createAudio(button, land) {
     else if (type === 'airjump') sound(fighter.gliding ? 'wings' : 'jump', event, { pitch: fighter.gliding ? 1 : 1.25 });
     else if (type === 'land') sound('land', event, { pitch: kind === 'rock' ? 0.6 : 1 });
     else if (type === 'roll' || type === 'dash' || type === 'throw' || type === 'boom' || type === 'slam' || type === 'burn' || type === 'change') sound(type, event);
+    else if (type === 'whirl') sound('whirl', event, { wet: 0.3 });
+    else if (type === 'lift' || type === 'board') sound('burner', event);
+    else if (type === 'dock') sound('land', event);
     else if (type === 'swing') sound(hero === 1 ? 'swingHammer' : 'swingSword', event, { pitch: 1 - fighter.combo * 0.08 });
     else if (type === 'finisher' && hero === 1) sound('finisher', event);
     else if (type === 'windup' || type === 'taunt') sound('growl', event, { pitch: type === 'taunt' ? 1.15 : 0.95 });
@@ -188,7 +192,7 @@ export function createAudio(button, land) {
       foot.z = f.z;
       if (f.kind === 'villager' && Boolean(f.talking) !== foot.talking) {
         foot.talking = !foot.talking;
-        if (foot.talking) sound('talk', f, { pitch: 1.25 - (f.hero % 5) * 0.1 });
+        if (foot.talking) sound(f.spawn.folk === 'owl' ? 'hoot' : 'talk', f, { pitch: 1.25 - (f.hero % 5) * 0.1 });
       }
       foot.flap = f.gliding ? foot.flap + dt : 0;
       if (foot.flap > 0.8) {
@@ -204,9 +208,9 @@ export function createAudio(button, land) {
         continue;
       }
       const { snow, volcano } = biomes(f.x, f.z);
-      const below = buried(f);
-      const paved = below || f.y > land.height(f.x, f.z) + 0.15 || Math.hypot(f.x - land.village.x, f.z - land.village.z) < 6;
-      sound(snow > 0.5 && !below ? 'stepSnow' : volcano > 0.5 || paved ? 'stepStone' : 'stepGrass', f, { gain: f.kind === 'villager' ? 0.5 : 1, spread: 0.1, wet: 0 });
+      const below = buried(f), up = land.aloft(f.x, f.y, f.z);
+      const paved = up ? false : below || f.y > land.height(f.x, f.z) + 0.15 || Math.hypot(f.x - land.village.x, f.z - land.village.z) < 6;
+      sound(snow > 0.5 && !below && !up ? 'stepSnow' : (volcano > 0.5 && !up) || paved ? 'stepStone' : 'stepGrass', f, { gain: f.kind === 'villager' ? 0.5 : 1, spread: 0.1, wet: 0 });
     }
   }
 
@@ -228,7 +232,9 @@ export function createAudio(button, land) {
     settle -= dt;
     if (settle <= 0) {
       settle = 0.25;
-      place('wind', (0.25 + 0.4 * here.forest) * (1 - below));
+      let whirl = Infinity;
+      if (land.ways) for (const f of listeners) if (!buried(f)) whirl = Math.min(whirl, f.ride?.kind === 'whirl' ? 0 : Math.hypot(f.x - land.ways.whirl[0].x, f.z - land.ways.whirl[0].z));
+      place('wind', (0.25 + 0.4 * here.forest + 0.35 * here.sky) * (1 - below) + 1.1 * Math.max(0, 1 - whirl / 22));
       place('coldwind', here.snow);
       place('rumble', here.volcano + below * 0.3);
       let camp = Infinity;
@@ -264,7 +270,7 @@ export function createAudio(button, land) {
     tune.heat = Math.max(0, tune.heat - dt / 6);
     tune.wait -= dt;
     if (tune.wait > 0) return;
-    const name = ['snow', 'volcano', 'forest', 'crystal', 'colony'].find((b) => here[b] > 0.5) ?? 'village';
+    const name = ['sky', 'snow', 'volcano', 'forest', 'crystal', 'colony'].find((b) => here[b] > 0.5) ?? 'village';
     const { notes, bass, beat, voice, rest } = TUNES[name];
     const quiet = 1 - 0.65 * Math.min(1, tune.heat);
     if (tune.left === 0) {
@@ -314,9 +320,9 @@ export function createAudio(button, land) {
       listeners = fighters;
       if (ctx.state !== 'running') return;
       walk(world, dt);
-      const here = { forest: 0, snow: 0, volcano: 0, crystal: 0, colony: 0, tunnel: 0 }; // shares, 0 to 1
+      const here = { forest: 0, snow: 0, volcano: 0, crystal: 0, colony: 0, tunnel: 0, sky: 0 }; // shares, 0 to 1
       for (const f of fighters) {
-        const b = buried(f) ? land.caves.shares(f.x, f.z) : biomes(f.x, f.z);
+        const b = buried(f) ? land.caves.shares(f.x, f.z) : land.aloft(f.x, f.y, f.z) ? { sky: 1 } : biomes(f.x, f.z);
         if (buried(f)) b.tunnel = Math.max(0, 1 - b.crystal - b.colony);
         for (const k in here) here[k] += (b[k] ?? 0) / fighters.length;
       }

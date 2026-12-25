@@ -5,6 +5,7 @@ import { Kit, ball, boulder, box, brick, cone, limb, plume, ring, rod } from './
 import { noise, random } from './noise.js';
 import { hatKit } from './cosmetics.js';
 import { DWELLINGS } from './dwellings.js';
+import { OWLERY } from './owlery.js';
 
 const MOSS = new THREE.Color('#7d9a45');
 const SNOW = new THREE.Color('#f4f8ff');
@@ -303,4 +304,4 @@ function campfire() {
   return kit;
 }
 
-export const PROPS = { oak, tree, pine, snowpine: pine, deadtree, basalt, ice, boulder: rockPile, log, mushroom, bush, ruin, windmill, well, stall, barrel, lantern, fence, campfire, ...DWELLINGS };
+export const PROPS = { oak, tree, pine, snowpine: pine, deadtree, basalt, ice, boulder: rockPile, log, mushroom, bush, ruin, windmill, well, stall, barrel, lantern, fence, campfire, ...DWELLINGS, ...OWLERY };

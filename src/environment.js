@@ -3,7 +3,9 @@ import * as THREE from '../vendor/three.module.js';
 import { biomes, pathDistance } from './land.js';
 import { FINISH, ball, Kit, plume, rod, softEdge } from './kit.js';
 import { mix, noise, random, smooth } from './noise.js';
+import { ISLE, reachOf } from './island.js';
 import { PROPS, windmillSails } from './props.js';
+import { createSkyRides } from './skyride.js';
 import { caveLights, createCaveRock } from './underground.js';
 
 const SUN = new THREE.Vector3(-0.7, 0.66, 0.3).normalize();
@@ -14,6 +16,8 @@ const MOODS = {
   forest: { fog: '#b5c08c', near: 20, far: 105, top: '#5a98a8', middle: '#a9c9a4', low: '#e9e0a0', sun: '#ffe2a0', power: 3.9, fill: 1.0 },
   snow: { fog: '#cfdcec', near: 26, far: 135, top: '#4478b8', middle: '#a4c6e6', low: '#eef2f6', sun: '#fff0dc', power: 2.7, fill: 0.7 },
   volcano: { fog: '#96604e', near: 24, far: 120, top: '#4a3c50', middle: '#a0604e', low: '#f0a05c', sun: '#ffae78', power: 2.8, fill: 0.7 },
+  // Up on the owls' island, with a view over the whole valley
+  sky: { fog: '#c2d9e8', near: 60, far: 185, top: '#2f6fb8', middle: '#8cc4e8', low: '#f4e6cc', sun: '#fff0cc', power: 3.5, fill: 0.75 },
   // Below the ground, the sun stands for a faint light from above.
   tunnel: { fog: '#2a2630', near: 6, far: 60, top: '#4478b8', middle: '#a4c6e6', low: '#e6e2d8', sun: '#c8c4e0', power: 0.9, fill: 0.5, shine: 0.3 },
   crystal: { fog: '#33276a', near: 10, far: 68, top: '#2a2050', middle: '#33276a', low: '#4a3a90', sun: '#b8b4ff', power: 1.3, fill: 0.75, shine: 0.45 },
@@ -67,8 +71,7 @@ function surveyGround(land) {
   for (let j = 0; j < n; j++) {
     for (let i = 0; i < n; i++) {
       const x = i - half, z = j - half, k = j * n + i;
-      const { forest, snow, volcano } = biomes(x, z);
-      const meadow = Math.max(0, 1 - forest - snow - volcano);
+      const { forest, snow, volcano, meadow } = biomes(x, z);
       const patch = noise(x * 0.17 + 40, z * 0.17 + 40), fine = noise(x * 0.6 + 90, z * 0.6 + 90);
       const slope = Math.hypot(land.height(x + 1, z) - land.height(x - 1, z), land.height(x, z + 1) - land.height(x, z - 1)) / 2;
       c.setRGB(0, 0, 0);
@@ -332,40 +335,51 @@ function createPlants(land, { cover, n, half }, wind) {
   const tint = new THREE.Color();
   const cells = [];
   const group = new THREE.Group();
-  for (let cx = -half; cx < half; cx += CELL) {
-    for (let cz = -half; cz < half; cz += CELL) {
-      const meshes = [];
-      for (const kind of kinds) {
-        const spots = [];
-        for (let i = 0; i < kind.density * CELL * CELL; i++) {
-          const x = cx + rand() * CELL, z = cz + rand() * CELL;
-          const k = Math.round(z + half) * n + Math.round(x + half);
-          if (rand() < kind.cover[k] && !land.near(x, z).some((c) => c.r > 1.2 && Math.hypot(x - c.x, z - c.z) < c.r)) spots.push([x, z]);
-        }
-        if (!spots.length) continue;
-        const mesh = new THREE.InstancedMesh(kind.geometry, material, spots.length);
-        spots.forEach(([x, z], i) => {
-          m.position.set(x, land.height(x, z), z);
-          m.rotation.y = rand() * 6.3;
-          m.scale.setScalar(kind.size[0] + rand() * kind.size[1]);
-          m.updateMatrix();
-          mesh.setMatrixAt(i, m.matrix);
-          mesh.setColorAt(i, kind.tint(tint, rand));
-        });
-        mesh.receiveShadow = true;
-        mesh.computeBoundingSphere();
-        mesh.userData.all = spots.length;
-        group.add(mesh);
-        meshes.push(mesh);
+  /** share(kind, x, z): how likely something grows there. height(x, z): the ground. */
+  function plantCell(cx, cz, share, height) {
+    const meshes = [];
+    for (const kind of kinds) {
+      const spots = [];
+      for (let i = 0; i < kind.density * CELL * CELL; i++) {
+        const x = cx + rand() * CELL, z = cz + rand() * CELL;
+        if (rand() < share(kind, x, z)) spots.push([x, z]);
       }
-      if (meshes.length) cells.push({ x: cx + CELL / 2, z: cz + CELL / 2, meshes });
+      if (!spots.length) continue;
+      const mesh = new THREE.InstancedMesh(kind.geometry, material, spots.length);
+      spots.forEach(([x, z], i) => {
+        m.position.set(x, height(x, z), z);
+        m.rotation.y = rand() * 6.3;
+        m.scale.setScalar(kind.size[0] + rand() * kind.size[1]);
+        m.updateMatrix();
+        mesh.setMatrixAt(i, m.matrix);
+        mesh.setColorAt(i, kind.tint(tint, rand));
+      });
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      mesh.userData.all = spots.length;
+      group.add(mesh);
+      meshes.push(mesh);
     }
+    const x = cx + CELL / 2, z = cz + CELL / 2;
+    if (meshes.length) cells.push({ x, y: height(x, z), z, meshes });
   }
+  const onHills = (kind, x, z) => {
+    const free = !land.near(x, z).some((c) => c.r > 1.2 && (c.bottom ?? -100) < ISLE.top - 20 && Math.hypot(x - c.x, z - c.z) < c.r);
+    return free ? kind.cover[Math.round(z + half) * n + Math.round(x + half)] : 0;
+  };
+  for (let cx = -half; cx < half; cx += CELL) for (let cz = -half; cz < half; cz += CELL) plantCell(cx, cz, onHills, land.height);
+  // The lawn of the island
+  const onIsle = (kind, x, z) => {
+    const dx = x - ISLE.x, dz = z - ISLE.z, ringPath = Math.abs(Math.hypot(dx, dz - 1) - 5) < 0.9;
+    if (Math.hypot(dx, dz) > reachOf(Math.atan2(dz, dx)) - 0.4 || land.near(x, z).some((c) => c.top > ISLE.top + 0.2 && Math.hypot(x - c.x, z - c.z) < c.r + 0.3)) return 0;
+    return ringPath || kind.cover === cover.fern ? 0 : kind.cover === cover.flower ? 0.7 : 0.62;
+  };
+  for (let cx = -32; cx < 32; cx += CELL) for (let cz = -32; cz < 32; cz += CELL) plantCell(ISLE.x + cx, ISLE.z + cz, onIsle, () => ISLE.top);
   return {
     group,
-    show(x, z) {
+    show({ x, y, z }) {
       for (const cell of cells) {
-        const visible = Math.hypot(cell.x - x, cell.z - z) < PLANT_REACH + CELL * 0.7;
+        const visible = Math.hypot(cell.x - x, cell.y - y, cell.z - z) < PLANT_REACH + CELL * 0.7;
         for (const mesh of cell.meshes) mesh.visible = visible;
       }
     },
@@ -567,6 +581,8 @@ export function createEnvironment(renderer, land) {
   const grain = grainTexture();
   const hills = new THREE.Group();
   hills.add(createGround(land, survey, grain), createProps(land, false), plants.group, createLava(land, time), createIce(land), smoke.mesh);
+  const rides = createSkyRides(land, time);
+  hills.add(rides.group);
   const lights = caveLights(land);
   const caves = new THREE.Group();
   caves.add(createCaveRock(land, lights, grain, survey), createProps(land, true));
@@ -594,17 +610,24 @@ export function createEnvironment(renderer, land) {
   return {
     scene,
     survey,
-    update(seconds) {
+    /** balloon: from the world, see rides.js. */
+    update(seconds, balloon) {
       time.value = seconds;
+      rides.update(balloon, seconds);
       sails.rotation.z = seconds * 0.55;
       smoke.update(seconds);
     },
     /** Sets sky, haze, light, shadows and plants for one camera that looks at (x, y, z). Call before drawing it. */
     prepare(camera, { x, y, z }, dt, pixels) {
       const w = biomes(x, z);
-      const share = { ...w, meadow: Math.max(0, 1 - w.forest - w.snow - w.volcano) };
+      const share = { ...w };
       const cave = land.under(x, y, z) ? land.caves.sample(x, z) : null;
       const deep = cave ? smooth(-1, 8, cave.inside) : 0;
+      const high = cave ? 0 : smooth(9, 24, y - land.height(x, z));
+      if (high) {
+        for (const name in share) share[name] *= 1 - high;
+        share.sky = high;
+      }
       if (cave) {
         for (const name in share) share[name] *= 1 - deep;
         const { crystal, colony } = land.caves.shares(x, z);
@@ -624,7 +647,7 @@ export function createEnvironment(renderer, land) {
         }
         for (const key of ['near', 'far', 'power', 'fill', 'shine']) goal[key] += mood[key] * s;
       }
-      Object.assign(goal, { snowing: w.snow * (1 - deep), burning: w.volcano * (1 - deep), leaves: w.forest * (1 - deep), deep });
+      Object.assign(goal, { snowing: w.snow * (1 - deep) * (1 - high), burning: w.volcano * (1 - deep) * (1 - high), leaves: w.forest * (1 - deep) * (1 - high), deep });
 
       const fresh = !moods.has(camera);
       if (fresh) moods.set(camera, newMood());
@@ -666,7 +689,7 @@ export function createEnvironment(renderer, land) {
       sun.position.copy(centre).addScaledVector(SUN, 60);
       renderer.shadowMap.needsUpdate = true;
 
-      plants.show(camera.position.x, camera.position.z);
+      plants.show(camera.position);
       weather.uniforms.uCentre.value.copy(camera.position);
       weather.uniforms.uSnow.value = mood.snowing;
       weather.uniforms.uFire.value = mood.burning;

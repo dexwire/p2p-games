@@ -13,7 +13,7 @@ test('the stored bodies match the code that shapes them (if not: npm run bake)',
 
 test('the stored bodies are complete and survive packing', () => {
   const { geometries } = stored;
-  assert.deepEqual(Object.keys(geometries).sort(), ['Blinx', 'Blinx folk', 'Muddletop', 'Muddletop folk', 'Muddletop hat', 'Muddletop hat folk', 'Rang', 'Rang folk', 'Sledge']);
+  assert.deepEqual(Object.keys(geometries).sort(), ['Blinx', 'Blinx folk', 'Muddletop', 'Muddletop folk', 'Muddletop hat', 'Muddletop hat folk', 'Rang', 'Rang folk', 'Sledge', 'Sledge folk']);
   const again = unpack(pack(geometries, 'x')).geometries;
   for (const [name, g] of Object.entries(geometries)) {
     const points = g.attributes.position.count;

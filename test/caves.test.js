@@ -12,7 +12,7 @@ const hero = (x, z, y = land.height(x, z)) => createFighter('player', { x, z, y,
 
 /** Walks from point to point. ahead(): the next one, or null at the end. Returns everything it walked through. */
 function walk(p, ahead, limit = 120) {
-  const world = { fighters: [p], events: [], shots: [], land };
+  const world = { fighters: [p], events: [], shots: [], balloon: null, land };
   const been = [];
   for (let t = 0; t < limit * 60; t++) {
     const to = ahead(p);
@@ -72,7 +72,7 @@ test('nobody flies out through the ceiling', () => {
   for (const { x, y, z, r } of caves.rooms) {
     for (let a = 0; a < 6.2; a += 0.3) {
       const p = createFighter('player', { x, y, z, yaw: a }, 1); // Sledge
-      const world = { fighters: [p], events: [], shots: [], land };
+      const world = { fighters: [p], events: [], shots: [], balloon: null, land };
       for (let t = 0; t < 240; t++) {
         step(world, new Map([[p, { ...forwards, jump: t % 20 === 0 && t < 60 }]]), 1 / 60);
         assert.ok(land.under(p.x, p.y, p.z) || Math.hypot(p.x - x, p.z - z) > r + 8, `at ${p.x} ${p.y} ${p.z}`);
