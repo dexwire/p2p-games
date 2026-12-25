@@ -68,6 +68,10 @@ export function createSign(scene) {
   const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
   sprite.visible = false;
   sprite.layers.set(SPEECH);
+  // Each view has its own camera: a sign right in front of one would fill that screen, so it fades there.
+  sprite.onBeforeRender = (renderer, _, camera) => {
+    sprite.material.opacity = THREE.MathUtils.smoothstep(sprite.position.distanceTo(camera.position), 2.4, 4);
+  };
   scene.add(sprite);
   let shown = null;
   return {
