@@ -244,6 +244,10 @@ function update(dt, seconds) {
     if (state) byFighter.set(p.fighter, visitVillage(p, state, dt));
   });
 
+  // slow counts real seconds.
+  slow = Math.max(0, slow - dt);
+  if (slow > 0) dt *= 0.28;
+
   // Small steps keep movement the same on slow and fast screens.
   const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
   for (let i = 0; i < steps; i++) {
@@ -256,6 +260,14 @@ function update(dt, seconds) {
     effects.play(event);
     audio.play(event);
     if (event.type === 'slam' || event.type === 'boom') players.forEach((p) => p.chase.bump(event.x, event.z));
+    if (event.type === 'hit' || event.type === 'block' || (event.type === 'finisher' && event.fighter.hero < 2)) {
+      for (const p of players) {
+        if (event.type === 'hit' && event.by === p.fighter) p.chase.impact((event.close ? 0.3 : 0.12) * event.hurts);
+        else if (event.fighter === p.fighter) p.chase.impact(event.type === 'finisher' ? 0.35 : 0.8);
+      }
+    }
+    // The last blow plays out in slow motion, unless that would hold up other players.
+    if (event.type === 'down' && event.kind === 'rock' && players.length === 1 && Math.hypot(event.x - players[0].fighter.x, event.z - players[0].fighter.z) < 9) slow = 0.45;
   }
   world.events.length = 0;
 
@@ -366,6 +378,7 @@ addEventListener('error', ({ message, filename, lineno }) => {
   note.hidden = false;
 });
 
+let slow = 0;
 let last = performance.now();
 renderer.setAnimationLoop((time) => {
   const dt = Math.min(0.1, Math.max(0.001, (time - last) / 1000));

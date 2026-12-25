@@ -60,7 +60,10 @@ The game lowers its sharpness by itself when a device can't keep up.
 - `src/sim.js`: the rules. Speeds are in `TUNING`; each hero's A and B moves in `MOVES`; hearts, reach and timing are in `STATS`, and the swings in `COMBOS`.
 - `src/land.js`: the shape of the map, and where everything stands. No drawing.
 - `src/input.js`: controllers and keyboard.
-- `src/heroes.js`, `src/rockmonster.js`, `src/villagers.js`: the character models and how they move.
+- `src/heroes.js`: the four heroes. `src/sculpt.js` melts simple shapes into one smooth body with bones; `src/gear.js` has what they carry and the glow around it.
+- `src/poses.js`, `src/rig.js`: how the heroes stand, run and fight, and what moves them there.
+- `src/bodies.bin`: the finished bodies, so the game starts fast. After a change to `heroes.js` or `sculpt.js`, run `npm run bake`. A test fails if you forget. `src/bodies.js` reads the file.
+- `src/rockmonster.js`, `src/villagers.js`: monsters and villagers, and how they move.
 - `src/environment.js`, `src/props.js`, `src/effects.js`: the ground, trees, houses, light, weather, dust and sparks.
 - `src/minimap.js`: the small round map.
 - `src/shots.js`: stones, magic balls and bombs in flight.
@@ -68,7 +71,7 @@ The game lowers its sharpness by itself when a device can't keep up.
 - `src/guide.js`: the arrow, the beam and the signs over villagers.
 - `src/shop.js`, `src/cosmetics.js`, `src/wallet.js`: the shop panel, the things in it with their prices, and the saved gold.
 - `src/sounds.js`: how every sound is made. There are no sound files. `src/audio.js` plays them, and makes up the music.
-- `src/kit.js`, `src/noise.js`: the shapes and patterns that all models are built from. There are no model or image files.
+- `src/kit.js`, `src/noise.js`: the shapes and patterns that all models are built from. There are no image files, and `bodies.bin` is made by the code.
 - `src/scene.js`: puts the drawn world together, plus the cameras.
 - `src/main.js`: joining, splitscreen and the game loop.
 - `sw.js`: offline play. Add new files to its list.

@@ -56,20 +56,24 @@ export const SHOTS = {
 // The third is the finisher: slower, stronger, and different for everyone.
 // hurts: hearts taken. lunge: push forward. push: how hard the target is thrown. 
 // shot: what flies out instead, and hurts counts for each. fan: directions they leave in, in radians to the side.
-const swipe = { windup: 0.12, active: 0.16, recover: 0.14, reach: 1.7, arc: 0.2, hurts: 1, lunge: 4, push: 1 };
-const heavy = { ...swipe, windup: 0.16, active: 0.2, recover: 0.14, reach: 1.9 };
+const swipe = { windup: 0.12, active: 0.16, recover: 0.18, reach: 1.7, arc: 0.2, hurts: 1, lunge: 4, push: 1 };
+const heavy = { ...swipe, windup: 0.2, active: 0.18, recover: 0.2, reach: 1.9 };
 const sling = { shot: 'stone', windup: 0.14, active: 0.1, recover: 0.12, hurts: 1, lunge: 0, fan: [0] };
 const cast = { shot: 'magic', windup: 0.14, active: 0.12, recover: 0.16, hurts: 1, lunge: 0, fan: [0.5] };
 export const COMBOS = [
   // Blinx spins and hits everything around him.
   [swipe, swipe, { ...swipe, windup: 0.12, active: 0.3, recover: 0.28, reach: 2.1, arc: -1, hurts: 2, lunge: 6, push: 2 }],
   // Sledge brings the hammer down with a burst of lightning.
-  [heavy, heavy, { ...swipe, windup: 0.3, recover: 0.4, reach: 2.7, arc: -0.2, hurts: 3, lunge: 5, push: 3 }],
+  [heavy, heavy, { ...swipe, windup: 0.4, active: 0.14, recover: 0.42, reach: 2.7, arc: -0.2, hurts: 3, lunge: 5, push: 3 }],
   // Rang's slingshot. The third pull is longer and sends three stones.
   [sling, sling, { ...sling, windup: 0.26, recover: 0.24, fan: [-0.35, 0, 0.35] }],
   // Muddletop's magic balls. The third time, four of them swirl out.
   [cast, cast, { ...cast, windup: 0.28, recover: 0.3, fan: [-1.3, -0.5, 0.5, 1.3] }],
 ];
+// When a blow lands, both sides stand still for a moment, which makes it feel heavy. By hearts taken.
+const FREEZE = [0, 0.055, 0.1, 0.14];
+// Close attacks turn a little towards the monster ahead and step up to it.
+const SEEK = { range: 4.6, turn: 0.75 };
 const COMBO_PAUSE = 0.4; // seconds after a swing in which the next press still continues the combo
 
 const STEP_UP = 0.3;
@@ -101,6 +105,8 @@ export function createFighter(kind, spawn, hero = 0) {
     vy: 0, pushX: 0, pushZ: 0,
     grounded: true, blocking: false, speed: 0,
     hearts: ROCK_HEARTS[spawn.biome] ?? STATS[kind].hearts,
+    freeze: 0, // seconds left of standing still after a blow
+    seek: null, // the monster a swing turns towards
     combo: 0, // which of the three swings
     comboTime: 0, // seconds left to continue
     attackTime: -1, // seconds into the swing, or -1 when not swinging
@@ -202,10 +208,10 @@ function stepFighter(f, input, dt, world) {
   const { land, events } = world;
   const T = TUNING;
   const tick = (key) => { f[key] = Math.max(0, f[key] - dt); };
-  ['comboTime', 'stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'specialBuffer', 'coyote', 'dash', 'dashRest'].forEach(tick);
+  if (f.freeze === 0) ['comboTime', 'stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'specialBuffer', 'coyote', 'dash', 'dashRest'].forEach(tick);
   const moves = movesOf(f);
   const threw = f.special >= BOMB.throwTime;
-  f.special += dt;
+  if (f.freeze === 0) f.special += dt;
 
   if (f.down > 0) {
     tick('down');
@@ -215,6 +221,14 @@ function stepFighter(f, input, dt, world) {
       comeBack(f, land);
       emit(events, 'return', f);
     }
+    return;
+  }
+
+  // Presses still count while frozen.
+  if (f.freeze > 0) {
+    tick('freeze');
+    if (input.jump) f.jumpBuffer = BUFFER + f.freeze;
+    if (input.attack) f.attackBuffer = ATTACK_BUFFER;
     return;
   }
 
@@ -247,6 +261,11 @@ function stepFighter(f, input, dt, world) {
   let move = 0;
   if (inControl) {
     f.yaw -= input.x * T.turnSpeed * dt;
+    if (f.seek && f.attackTime >= 0 && f.attackTime < swingOf(f).windup && input.x === 0) {
+      const off = Math.atan2(f.x - f.seek.x, f.z - f.seek.z) - f.yaw;
+      const left = Math.atan2(Math.sin(off), Math.cos(off));
+      if (Math.abs(left) < SEEK.turn) f.yaw += left * (1 - Math.exp(-14 * dt));
+    }
     // Stick up is negative y on a gamepad.
     move = -input.y * (f.stats.speed ?? (input.y < 0 ? T.forwardSpeed : T.backwardSpeed));
     if (f.blocking) move *= T.blockMoveScale;
@@ -299,10 +318,20 @@ function stepFighter(f, input, dt, world) {
         f.combo = f.comboTime > 0 ? f.combo + 1 : 0;
         // Used up. Otherwise a finisher cut short by a hit or a dash would lead to a fourth swing.
         f.comboTime = 0;
-        const { lunge } = swingOf(f);
-        const dir = forward(f.yaw);
-        f.pushX += dir.x * lunge;
-        f.pushZ += dir.z * lunge;
+        const { lunge, shot, reach } = swingOf(f);
+        f.seek = shot ? null : aim(f, SEEK.range, world);
+        let dir = forward(f.yaw);
+        let speed = lunge;
+        if (f.seek) {
+          // Just far enough to end up in front of it. Friction stops a push of 5 after 1 m.
+          const dx = f.seek.x - f.x, dz = f.seek.z - f.z;
+          const dist = Math.hypot(dx, dz) || 1;
+          const gap = dist - f.seek.stats.radius - reach * 0.45;
+          speed = Math.min(12, Math.max(0, gap * 5));
+          if (dist > 0.5) dir = { x: dx / dist, z: dz / dist };
+        }
+        f.pushX += dir.x * speed;
+        f.pushZ += dir.z * speed;
       }
     }
   }
@@ -527,11 +556,13 @@ function strike(attacker, { fighters, events }) {
       return;
     }
 
-    hurt(target, attacker, { nx, nz, spot, hurts, push }, events);
+    hurt(target, attacker, { nx, nz, spot, hurts, push, close: true }, events);
   }
 }
 
-function hurt(target, by, { nx, nz, spot, hurts, push }, events) {
+function hurt(target, by, { nx, nz, spot, hurts, push, close = false }, events) {
+  target.freeze = target.kind === 'player' ? 0.08 : FREEZE[Math.min(3, hurts)] * (close ? 1 : 0.7);
+  if (close) by.freeze = Math.max(by.freeze, by.kind === 'rock' ? 0.08 : FREEZE[Math.min(3, hurts)]);
   const { knockback, hitStun, safeAfterHit } = target.stats;
   target.safe = safeAfterHit;
   target.pushX = nx * knockback * push;
@@ -543,7 +574,7 @@ function hurt(target, by, { nx, nz, spot, hurts, push }, events) {
     target.vy = 4;
     target.grounded = false;
   }
-  emit(events, 'hit', target, { ...spot, by });
+  emit(events, 'hit', target, { ...spot, by, hurts, nx, nz, close });
   loseHeart(target, events, hurts);
 }
 
@@ -581,7 +612,7 @@ function aim(f, range, { fighters, land }) {
 function canSee(f, r, dist, land) {
   for (let d = 1; d < dist - r.stats.radius; d++) {
     const t = d / dist;
-    if (land.solid(mix(f.x, r.x, t), mix(f.y + 1.2, r.y + 1.8, t), mix(f.z, r.z, t), 0.1)) return false;
+    if (land.solid(mix(f.x, r.x, t), mix(f.y + 1, r.y + 1.8, t), mix(f.z, r.z, t), 0.1)) return false;
   }
   return true;
 }
@@ -596,7 +627,7 @@ function shoot(f, world) {
   const { speed, range, push } = SHOTS[shot];
   const target = aim(f, range, world);
   const ahead = forward(f.yaw);
-  const from = { x: f.x + ahead.x * 0.8, y: f.y + 1.15, z: f.z + ahead.z * 0.8 };
+  const from = { x: f.x + ahead.x * 0.8, y: f.y + 0.85, z: f.z + ahead.z * 0.8 };
   const toward = target ? Math.atan2(f.x - target.x, f.z - target.z) : f.yaw;
   fan.forEach((side, i) => {
     // Without a target, shots spread out less.
@@ -611,7 +642,7 @@ function shoot(f, world) {
 function throwBomb(f, world) {
   const target = aim(f, BOMB.range, world);
   const dir = forward(f.yaw);
-  const from = { x: f.x + dir.x * 0.4, y: f.y + 1.6, z: f.z + dir.z * 0.4 };
+  const from = { x: f.x + dir.x * 0.4, y: f.y + 1.1, z: f.z + dir.z * 0.4 };
   const goal = { x: target?.x ?? f.x + dir.x * 6.5, z: target?.z ?? f.z + dir.z * 6.5 };
   goal.y = target ? target.y + 0.5 : world.land.height(goal.x, goal.z);
   const t = BOMB.flight;
