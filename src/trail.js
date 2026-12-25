@@ -19,7 +19,9 @@ export function trailsOf(land) {
 function createTrails(land) {
   const half = Math.ceil(land.radius), n = half * 2 + 1;
   const heights = new Float32Array(n * n);
-  const free = new Uint8Array(n * n);
+  const clear = new Uint8Array(n * n); // where a hero can stand
+  let free = clear; // the same without the closed sections
+  let version = 0;
   const cell = (x, z) => (Math.round(z) + half) * n + Math.round(x) + half;
   const inside = (x, z) => Math.abs(Math.round(x)) < half && Math.abs(Math.round(z)) < half;
   for (let z = -half; z <= half; z++) {
@@ -27,7 +29,7 @@ function createTrails(land) {
       const at = cell(x, z), y = land.height(x, z);
       heights[at] = y;
       const hot = [[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([dx, dz]) => land.lava(x + dx, land.height(x + dx, z + dz), z + dz));
-      free[at] = Math.hypot(x, z) < land.radius - 3 && !hot && !(land.ways && Math.hypot(x - WHIRL.x, z - WHIRL.z) < WHIRL.r + 2)
+      clear[at] = Math.hypot(x, z) < land.radius - 3 && !hot && !(land.ways && Math.hypot(x - WHIRL.x, z - WHIRL.z) < WHIRL.r + 2)
         && [[0.5, 0.45], [1.4, 0.6]].every(([up, size]) => !land.solid(x, y + up, z, size)) ? 1 : 0;
     }
   }
@@ -85,14 +87,24 @@ function createTrails(land) {
     return true;
   }
 
+  // Sections of the map may have opened or closed.
+  function refresh() {
+    if (!land.gates || version === land.gates.version) return;
+    version = land.gates.version;
+    ways = [];
+    free = clear.map((ok, at) => (ok && land.gates.isOpenOutside((at % n) - half, Math.floor(at / n) - half) ? 1 : 0));
+  }
+
   return {
     /** Metres to walk, or Infinity where no way leads. */
     far(hero, goal) {
+      refresh();
       const d = inside(hero.x, hero.z) ? wayTo(goal).dist[cell(hero.x, hero.z)] : FAR;
       return d === FAR ? Infinity : d;
     },
     /** Where to walk now: a point a few steps further along the way, or the goal itself when it is close. */
     next(hero, goal) {
+      refresh();
       if (!inside(hero.x, hero.z)) return goal;
       const straight = Math.hypot(goal.x - hero.x, goal.z - hero.z);
       if (straight < 1.6 || (straight < AHEAD && open(hero, goal))) return goal;

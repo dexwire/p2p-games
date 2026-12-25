@@ -1,5 +1,6 @@
 // Draws the ways up to the owls: the whirlwind, the goblins' balloon, and the clouds around the island.
 import * as THREE from '../vendor/three.module.js';
+import { isRunning } from './rides.js';
 import { ISLE } from './island.js';
 import { Kit, ball, cone, lathe, limb, plume, ring, rod, softEdge } from './kit.js';
 import { mix, noise, random, smooth } from './noise.js';
@@ -160,6 +161,7 @@ export function createSkyRides(land, time) {
     group,
     /** b: the balloon of the world, see rides.js. */
     update(b, seconds) {
+      whirl.group.visible = isRunning(land);
       whirl.update(seconds);
       clouds.update(seconds);
       balloon.update(b, seconds);

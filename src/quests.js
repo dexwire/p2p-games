@@ -23,11 +23,16 @@ const QUESTS = [
 ];
 
 /**
- * state: open (ask for it), active, ready (go back for the gold) or resting. giver: number of the villager.
+ * state: open (ask for it), active, ready (go back for the gold), and then resting, or done in the adventure. giver: number of the villager.
  * thing: what to gather, or null for monsters. items: where the things still lie, [{ x, y, z }].
  */
 export function createQuests(random = Math.random) {
   return QUESTS.map(([giver, biome, thing = null]) => renew({ giver, biome, thing, rest: 0 }, random));
+}
+
+/** A quest of the adventure: it is asked for only once, and the arrow leads to whoever has it. */
+export function createTask(giver, biome, thing, need) {
+  return { giver, biome, thing, rest: 0, state: 'open', need, done: 0, items: null, once: true };
 }
 
 function renew(quest, random) {
@@ -99,7 +104,8 @@ export function gather(quests, heroes, land, random = Math.random) {
     if (!quest.thing || quest.state !== 'active') continue;
     if (!quest.items) {
       quest.items = [];
-      const spots = spotsOf(quest.biome, land);
+      const { gates } = land;
+      const spots = spotsOf(quest.biome, land).filter((s) => !gates || gates.isOpen(s.x, s.y, s.z));
       for (let apart = 14; quest.items.length < quest.need; apart *= 0.93) {
         const spot = spots[Math.floor(random() * spots.length)];
         if (quest.items.every((i) => Math.hypot(i.x - spot.x, i.z - spot.z) > apart)) quest.items.push({ ...spot });
@@ -135,7 +141,7 @@ export function talkTo(quest) {
     return 'accept';
   }
   if (quest.state === 'ready') {
-    quest.state = 'resting';
+    quest.state = quest.once ? 'done' : 'resting';
     quest.rest = REST;
     return 'pay';
   }
@@ -223,7 +229,7 @@ function wayTo(hero, goal, land) {
   if (below && !land.caves.sample(hero.x, hero.z).roofed) return { via: trail(goal), beam: goal, dist: straight };
   const outer = below ? goal : hero;
   // From the hills, first to the front of the opening and not to its roof.
-  const doors = land.caves.mouths.map((m) => ({ x: m.x - m.dx * 4.5, y: m.y, z: m.z - m.dz * 4.5 }));
+  const doors = land.caves.mouths.filter((m) => !land.gates || land.gates.isOpenOutside(m.x - m.dx * 4, m.z - m.dz * 4)).map((m) => ({ x: m.x - m.dx * 4.5, y: m.y, z: m.z - m.dz * 4.5 }));
   const total = (d) => Math.hypot(d.x - hero.x, d.z - hero.z) + Math.hypot(d.x - goal.x, d.z - goal.z);
   const door = doors.reduce((a, b) => (total(b) < total(a) ? b : a));
   const close = Math.hypot(outer.x - door.x, outer.z - door.z) < 3;
@@ -232,6 +238,7 @@ function wayTo(hero, goal, land) {
 
 /**
  * Where a hero should go now: the closest wanted monster or thing, or a villager who owes gold. Null without a quest.
+ * In the adventure also the villager who has the next one.
  * hero.quest: the one they took up or gathered for last. It comes first until it is paid, so that the arrow doesn't
  * lead off to another quest halfway through.
  */
@@ -246,9 +253,9 @@ export function goalOf(quests, hero, fighters, land) {
       goal = { x: at.x, y: at.y, z: at.z, ...way, quest };
     }
   };
-  const going = quests.filter((q) => q.state === 'active' || q.state === 'ready');
+  const going = quests.filter((q) => q.state === 'active' || q.state === 'ready' || (q.once && q.state === 'open'));
   for (const quest of going.includes(hero.quest) ? [hero.quest] : going) {
-    if (quest.state === 'ready') offer(villagers[quest.giver], quest);
+    if (quest.state === 'ready' || quest.state === 'open') offer(villagers[quest.giver], quest);
     if (quest.state !== 'active') continue;
     if (quest.thing) {
       quest.items?.forEach((item) => offer(item, quest));
@@ -264,4 +271,10 @@ export function goalOf(quests, hero, fighters, land) {
   }
   if (typeof goal?.via === 'function') goal.via = goal.via();
   return goal;
+}
+
+/** The same for a place: { x, y, z }. */
+export function goalAt(hero, place, land) {
+  const way = wayTo(hero, place, land);
+  return { ...place, ...way, via: typeof way.via === 'function' ? way.via() : way.via };
 }

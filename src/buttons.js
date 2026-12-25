@@ -9,5 +9,8 @@ export function rings(which) {
   return `<span class="rings" role="img" aria-label="${lit} button">${PLACES.map((p) => `<i class="${p}${p === lit ? ' lit' : ''}"></i>`).join('')}</span>`;
 }
 
+/** The start button. */
+export const startButton = '<span class="start-button" role="img" aria-label="start button"><i></i></span>';
+
 /** The stick, with arrows to the sides it is pushed to: 'all' or 'sides'. */
 export const stick = (ways) => `<span class="stick ${ways}" role="img" aria-label="stick"><i></i></span>`;

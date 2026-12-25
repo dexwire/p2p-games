@@ -3,6 +3,7 @@
 import { createCaves } from './caves.js';
 import { BALLOON_SPOT, ISLE, WHIRL, aloft, layIsland, layWays } from './island.js';
 import { edgeOf, topOf } from './sim.js';
+import { createGates } from './zones.js';
 import { mix, noise, random, smooth } from './noise.js';
 
 const SIZE = 240; // the height map covers this many metres, one sample per metre
@@ -546,7 +547,7 @@ export function createLand() {
   const [, town] = caves.rooms;
   const village = { x: 0, z: 0, r: VILLAGE_FLAT + 1 };
   const deck = height(TREE.x, TREE.z) + OAK_FORT.decks[0].up;
-  return Object.assign(new Land({
+  const land = Object.assign(new Land({
     radius: 109, height, lava, colliders, caves, village, drums,
     havens: [village, { x: town.x, z: town.z, r: town.r + 5, under: true }, { x: TREE.x, z: TREE.z, r: 11 }],
     // The village camp is in front of the well.
@@ -567,6 +568,8 @@ export function createLand() {
     ],
     spawns: [-3.3, -1.1, 1.1, 3.3].map((x) => ({ x, y: 0, z: 10, yaw: 0 })),
   }), { props, pools, ice, stream, stairs: oakStairs(TREE, height(TREE.x, TREE.z)), streamWidth: STREAM_WIDTH, size: SIZE, aloft, ways });
+  land.gates = createGates(land); // which sections of the map are open
+  return land;
 }
 
 /** The name of the place a point belongs to, or null in the meadows between. */

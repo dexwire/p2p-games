@@ -13,13 +13,16 @@ export function createBalloon(land) {
   return land.ways ? { ...land.ways.balloon[0], end: 0, t: 0, flying: false, wait: 0 } : null;
 }
 
+/** Nothing goes up while the island is still closed. */
+export const isRunning = (land) => land.gates?.has('sky') ?? true;
+
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const riders = (world) => world.fighters.filter((f) => f.ride?.kind === 'balloon');
 
 /** True when this hero could climb in now. */
 export function canBoard(world, f) {
   const b = world.balloon;
-  return b !== null && !b.flying && !f.ride && f.down === 0 && flat(b, f) < BOARD && Math.abs(b.y - f.y) < 1.5;
+  return b !== null && isRunning(world.land) && !b.flying && !f.ride && f.down === 0 && flat(b, f) < BOARD && Math.abs(b.y - f.y) < 1.5;
 }
 
 export function board(world, f) {
@@ -39,7 +42,7 @@ function begin(f, ride) {
 
 export function stepRides(world, dt) {
   const { land, fighters, events } = world;
-  if (!world.balloon) return;
+  if (!world.balloon || !isRunning(land)) return;
   const { whirl, balloon: ends } = land.ways;
   const heroes = fighters.filter((f) => f.kind === 'player' && f.down === 0);
 
