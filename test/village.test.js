@@ -207,7 +207,7 @@ test('the arrow stays with the quest a hero took up', () => {
 test('every hero gets onto the roofs with a drum, and can stand and walk there', () => {
   const land = createLand();
   const roofs = land.colliders.filter((c) => c.peak !== undefined && !c.under);
-  assert.equal(roofs.length, 10, 'six huts and four owl houses');
+  assert.equal(roofs.length, 11, 'six huts, the windmill and four owl houses');
   for (const drum of land.drums) {
     const roof = roofs.reduce((a, b) => (Math.hypot(a.x - drum.x, a.z - drum.z) < Math.hypot(b.x - drum.x, b.z - drum.z) ? a : b));
     for (let hero = 0; hero < 4; hero++) {
@@ -221,6 +221,25 @@ test('every hero gets onto the roofs with a drum, and can stand and walk there',
       assert.ok(f.grounded && f.y > roof.top, `hero ${hero} at ${f.y.toFixed(1)}, roof from ${roof.top.toFixed(1)}`);
       assert.ok(Math.abs(f.y - roof.peak) < 0.6);
     }
+  }
+});
+
+test('every hero can walk up into the well, stand in the water, and jump out again', () => {
+  const land = createLand();
+  const [water] = land.waters;
+  for (let hero = 0; hero < 4; hero++) {
+    const f = createFighter('player', { x: 0.1, y: 0, z: 5, yaw: 0 }, hero);
+    const world = { fighters: [f], events: [], shots: [], balloon: null, land };
+    const go = (input, seconds) => { for (let t = 0; t < seconds * 60; t++) step(world, new Map([[f, { x: 0, y: 0, ...input, jump: input.jump && t === 0 }]]), 1 / 60); };
+    go({ y: -1 }, 1.5);
+    assert.ok(f.wading && f.grounded && f.y < water.y - 0.3, `hero ${hero} at ${f.x.toFixed(2)}, ${f.y.toFixed(2)}, ${f.z.toFixed(2)}`);
+    go({}, 1);
+    assert.ok(f.wading && f.grounded);
+    go({ y: -1 }, 1);
+    assert.ok(f.wading, 'the rim holds');
+    go({ y: -1, jump: true }, 1);
+    assert.ok(!f.wading && f.z < -1.5 && f.y < 0.1, `hero ${hero} at ${f.x.toFixed(2)}, ${f.y.toFixed(2)}, ${f.z.toFixed(2)}`);
+    assert.equal(world.events.filter((e) => e.type === 'splash').length, 2);
   }
 });
 

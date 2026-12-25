@@ -6,6 +6,7 @@ import { noise, random } from './noise.js';
 import { hatKit } from './cosmetics.js';
 import { DWELLINGS } from './dwellings.js';
 import { OWLERY } from './owlery.js';
+import { WELL } from './land.js';
 
 const MOSS = new THREE.Color('#7d9a45');
 const SNOW = new THREE.Color('#f4f8ff');
@@ -236,12 +237,17 @@ function well() {
       kit.add(brick(rand() * 40), pick(STONES, rand), { at: [Math.cos(a) * 1.15, 0.12 + i * 0.32, Math.sin(a) * 1.15], rot: [0, -a, 0], scale: [0.42, 0.34, 0.62], finish: 'stone', paint: covered(MOSS, 0.7, 0.35) });
     }
   }
-  kit.add(rod(1, 1, 0.05, 24), '#3f7f96', { at: [0, 0.62, 0], finish: 'gloss' });
+  kit.add(rod(1, 1, 0.05, 24), '#3f9ab8', { at: [0, WELL.water - 0.025, 0], finish: 'gloss' });
   for (const s of [-1, 1]) kit.add(box(), TIMBER, { at: [s * 1.2, 1.5, 0], scale: [0.18, 2.9, 0.18], top: TIMBER_LIGHT });
   kit.add(rod(0.09, 0.09, 2.6, 8), TIMBER_LIGHT, { at: [0, 2.1, 0], rot: [0, 0, Math.PI / 2] });
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) kit.add(box(), i % 2 ? '#8a4632' : '#b5603f', { at: [-1.3 + i * 0.52, 3.05, s * 0.5], rot: [s * 0.7, 0, 0], scale: [0.5, 0.1, 1.35] });
-  kit.add(rod(0.02, 0.02, 0.7, 5), '#c9b48a', { at: [0.2, 1.75, 0] });
-  kit.add(rod(0.22, 0.17, 0.34, 12), TIMBER_LIGHT, { at: [0.2, 1.3, 0] });
+  // The bucket stands on the rim, so there is room to splash about.
+  kit.add(rod(0.03, 0.03, 0.9, 5), '#c9b48a', { at: [-0.62, 2.1, 0], rot: [0, 0, Math.PI / 2] }).add(rod(0.13, 0.13, 0.5, 10), '#c9b48a', { at: [-0.62, 2.1, 0], rot: [0, 0, Math.PI / 2] });
+  kit.add(rod(0.22, 0.17, 0.34, 12), TIMBER_LIGHT, { at: [-0.75, 1.09, -0.88] });
+  for (const { z, top } of WELL.steps) {
+    kit.add(box(), TIMBER_LIGHT, { at: [0, top - 0.05, z], scale: [WELL.wide, 0.1, 0.4], top: '#b58a5c' });
+    if (top > 0.1) for (const s of [-1, 1]) kit.add(box(), TIMBER, { at: [s * (WELL.wide / 2 - 0.08), (top - 0.1) / 2, z], scale: [0.1, top - 0.1, 0.34] });
+  }
   return kit;
 }
 

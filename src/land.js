@@ -27,8 +27,8 @@ export class Land {
   #cells = [new Map(), new Map()]; // on the hills, and below
   #none = [];
 
-  constructor({ radius = 18, height, lava, colliders = [], village = { x: 1e6, z: 1e6, r: 0 }, havens = [village], caves = null, camps = [{ x: 0, z: 0 }], monsters = [], villagers = [], spawns = [], drums = [] } = {}) {
-    Object.assign(this, { radius, village, havens, caves, camps, monsters, villagers, spawns, drums, colliders });
+  constructor({ radius = 18, height, lava, colliders = [], village = { x: 1e6, z: 1e6, r: 0 }, havens = [village], caves = null, camps = [{ x: 0, z: 0 }], monsters = [], villagers = [], spawns = [], drums = [], waters = [] } = {}) {
+    Object.assign(this, { radius, village, havens, caves, camps, monsters, villagers, spawns, drums, waters, colliders });
     if (height) this.height = height;
     if (lava) this.lava = lava;
     for (const c of colliders) {
@@ -270,6 +270,10 @@ const MONSTERS = [
 ];
 
 const DRUM = 15.5; // how fast a drum throws heroes up: about 5 m
+const HIGH_DRUM = 23.5; // the one at the windmill: about 11 m
+
+/** Heights in the well above the ground, and the steps up to its rim. */
+export const WELL = { floor: 0.2, water: 0.62, rim: 0.86, wide: 1.1, steps: [{ z: 2.31, top: 0.28 }, { z: 1.93, top: 0.57 }, { z: 1.55, top: 0.86 }] };
 
 const VILLAGERS = [[-5, -5], [6, -4], [9, 9], [-9, 9], [-12, -1], [13, -1], [17, -3], [-3, 21], [2, 4]];
 // Stays by the stall with the hats.
@@ -304,9 +308,19 @@ export function createLand() {
 
   // Village
   taken.push({ x: 0, z: 0, r: VILLAGE_FLAT });
-  put({ kind: 'well', x: 0, z: 0, yaw: 0 }, { r: 1.35, tall: 1 });
+  // The water in the well comes up to the waist. Three steps lead over the rim.
+  const spring = put({ kind: 'well', x: 0, z: 0, yaw: 0 }, { r: 1, tall: WELL.floor });
+  const waters = [{ x: 0, z: 0, r: 1.05, y: spring + WELL.water }];
+  for (let i = 0; i < 12; i++) {
+    const yaw = (i * Math.PI) / 6;
+    colliders.push({ x: Math.sin(yaw) * 1.2, z: Math.cos(yaw) * 1.2, w: 0.74, d: 0.3, yaw, top: spring + WELL.rim, thin: true });
+  }
+  for (const { z, top } of WELL.steps) colliders.push({ x: 0, z, w: WELL.wide, d: 0.42, top: spring + top, thin: true });
+  colliders.push({ x: 0, z: 0, w: 3.1, d: 2, bottom: spring + 2.75, top: spring + 3.3, thin: true });
   for (const h of HOUSES) put(h, { r: 2.6 * h.scale, roof: [2.5 * h.scale, 5.2 * h.scale] });
-  put({ kind: 'windmill', x: 11, z: 23.5, yaw: Math.atan2(11, 23.5) }, { r: 2.5 });
+  const mill = { x: 11, z: 23.5 };
+  const foot = put({ kind: 'windmill', ...mill, yaw: Math.atan2(11, 23.5) }, { r: 2.5, tall: 1.95 });
+  colliders.push({ ...mill, r: 1.95, top: foot + 8.3, peak: foot + 10.4 });
   put({ kind: 'stall', x: -8.5, z: -8, yaw: 0.8, seed: 0 }, { w: 3, d: 1.5, yaw: 0.8, tall: 1.05 });
   put({ kind: 'stall', x: 8.5, z: -9.5, yaw: -0.7, seed: 1 }, { w: 3, d: 1.5, yaw: -0.7, tall: 1.05 });
   for (const [x, z, s] of [[-13, 6.5, 1], [12.5, 5.5, 0.8], [13.2, 6.6, 0.7], [-6.5, -12.5, 0.9]]) put({ kind: 'barrel', x, z, scale: s }, { r: 0.45 * s, tall: 1 * s });
@@ -320,11 +334,11 @@ export function createLand() {
     }
   }
   // A drum by each hut, on whichever side has room
-  for (const h of HOUSES) {
-    const r = 2.6 * h.scale + 1.9, home = Math.atan2(-h.z, -h.x);
+  for (const h of [...HOUSES.map((h) => ({ ...h, r: 2.6 * h.scale, speed: DRUM })), { ...mill, r: 2.7, speed: HIGH_DRUM }]) {
+    const r = h.r + 1.9, home = Math.atan2(-h.z, -h.x);
     const spots = [0.85, -0.85, 1.3, -1.3, 1.8, -1.8].map((a) => ({ x: h.x + Math.cos(home + a) * r, z: h.z + Math.sin(home + a) * r }));
     const busy = [...colliders, ...drums, { ...BALLOON_SPOT, r: 2.6 }];
-    addDrum(spots.find((s) => busy.every((c) => edgeOf(c, s.x, s.z).dist > 1.7)), height, DRUM);
+    addDrum(spots.find((s) => busy.every((c) => edgeOf(c, s.x, s.z).dist > 1.7)), height, h.speed);
   }
   taken.push({ x: -11, z: 31, r: 9 });
   taken.push({ x: WHIRL.x, z: WHIRL.z, r: 9 }); // an open field for the whirlwind
@@ -548,7 +562,7 @@ export function createLand() {
   const village = { x: 0, z: 0, r: VILLAGE_FLAT + 1 };
   const deck = height(TREE.x, TREE.z) + OAK_FORT.decks[0].up;
   const land = Object.assign(new Land({
-    radius: 109, height, lava, colliders, caves, village, drums,
+    radius: 109, height, lava, colliders, caves, village, drums, waters,
     havens: [village, { x: town.x, z: town.z, r: town.r + 5, under: true }, { x: TREE.x, z: TREE.z, r: 11 }],
     // The village camp is in front of the well.
     camps: [...camps.map((c, i) => (i ? c : { ...c, z: 7 })), { ...CRYSTAL_CAMP, r: 4, under: true }],
