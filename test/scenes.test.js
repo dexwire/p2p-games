@@ -61,6 +61,12 @@ for (const [name, before, after] of RUNS) {
   });
 }
 
+test('Sledge strikes the giant with lightning from the air, and lands with a thunderclap', () => {
+  const { events } = watch('sledge', 2, 3);
+  assert.deepEqual(events.filter((e) => e.type === 'storm').map((e) => e.high), [true, false]);
+  assert.ok(events.some((e) => e.type === 'down' && e.kind === 'rock'));
+});
+
 test('Blinx beats the monster before the friends come, and Muddletop reaches Rang', () => {
   const { events } = watch('blinx', 1, 2);
   assert.ok(events.some((e) => e.type === 'down' && e.kind === 'rock'));

@@ -13,7 +13,7 @@ import { WRIST } from './gear.js';
 // moves: an emoji for each thing the hero does with the bottom, left and right buttons, shown on screen. The rules are in sim.js.
 export const HEROES = [
   { name: 'Blinx', color: '#f0693c', moves: ['⬆️', '⚔️', '💨'], build: blinx }, // kobold
-  { name: 'Sledge', color: '#b06cff', moves: ['⏫', '🔨', '🛡️'], build: sledge }, // owlin
+  { name: 'Sledge', color: '#b06cff', moves: ['⏫', '🔨', '⚡'], build: sledge }, // owlin
   { name: 'Rang', color: '#d3cf45', moves: ['🌀', '🎯', '💣'], build: rang }, // goblin
   { name: 'Muddletop', color: '#3fc4b6', moves: ['🌀', '✨', '🛡️'], build: muddletop }, // gnome
 ];

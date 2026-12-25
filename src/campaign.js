@@ -28,15 +28,15 @@ export const CHAPTERS = [
     tasks: [[12, 'crystal', 'ring', 3], [10, 'crystal', null, 2]],
   },
   {
-    hero: SLEDGE, opens: ['volcano'], signs: '🌋', picture: 'jump',
-    start: { x: 7, z: 6, yaw: -1.2 }, lessons: ['fly', 'hammer', 'block'],
+    hero: SLEDGE, opens: ['volcano'], signs: '🌋', picture: 'storm',
+    start: { x: 7, z: 6, yaw: -1.2 }, lessons: ['hammer', 'storm', 'fly', 'skystorm'],
     tasks: [[6, 'volcano', 'ember', 3], [5, 'volcano', null, 2]],
   },
   { hero: null, opens: ['sky'], signs: '🌪️ 🎈 🏝️', picture: 'swap', start: null, lessons: [], tasks: [] },
 ];
 export const BADGES = ['🌳', '❄️', '💎', '🌋', '🏝️'];
 
-/** button: which one to press, or the stick. sign: what it does. need: how often, or for how many metres or seconds. */
+/** button: which one to press, or the stick. sign: what it does. flying: only counts in the air. need: how often, or for how many metres or seconds. */
 export const LESSONS = {
   walk: { button: 'stick', sign: '🚶', need: 9, dots: 3 },
   roll: { button: 'jump', sign: '🌀', need: 2, on: 'roll' },
@@ -47,7 +47,8 @@ export const LESSONS = {
   sword: { button: 'attack', sign: '⚔️', need: 3, on: 'swing' },
   hammer: { button: 'attack', sign: '🔨', need: 3, on: 'swing' },
   shield: { button: 'block', hold: true, sign: '🛡️', need: 1.2, dots: 3 },
-  block: { button: 'block', hold: true, sign: '🛡️', need: 1.2, dots: 3 },
+  storm: { button: 'block', sign: '⚡', need: 2, on: 'storm' },
+  skystorm: { button: 'block', flying: true, sign: '🦉 ⚡', need: 1, on: 'storm' },
   bomb: { button: 'block', sign: '💣', need: 2, on: 'throw' },
   dash: { button: 'block', sign: '💨', need: 2, on: 'dash' },
 };
@@ -60,7 +61,7 @@ export const lessonOf = (lessons) => LESSONS[lessons.names[lessons.at]] ?? null;
 export function learn(lessons, f, events, dt) {
   const lesson = lessonOf(lessons);
   if (!lesson) return false;
-  if (lesson.on) lessons.done += events.filter((e) => e.type === lesson.on && (lesson.on === 'hit' ? e.by : e.fighter) === f).length;
+  if (lesson.on) lessons.done += events.filter((e) => e.type === lesson.on && (lesson.on === 'hit' ? e.by : e.fighter) === f && (!lesson.flying || e.high)).length;
   else if (lesson.hold) lessons.done += f.blocking ? dt : 0;
   else lessons.done += f.grounded ? Math.abs(f.speed) * dt : 0;
   if (lessons.done < lesson.need) return false;

@@ -34,11 +34,11 @@ export const STATS = {
 };
 
 // What the A and B buttons do for each hero.
-// a: 'jump' (and again in the air) or 'roll'. b: 'block' while held, or 'dash' or 'bomb' on the press.
+// a: 'jump' (and again in the air) or 'roll'. b: 'block' while held, or 'dash', 'bomb' or 'storm' on the press.
 // airJump: speed of the second jump. glide: falling speed after it.
 export const MOVES = [
   { a: 'jump', b: 'dash', airJump: 8.2 }, // Blinx
-  { a: 'jump', b: 'block', airJump: 15, glide: 2 }, // Sledge
+  { a: 'jump', b: 'storm', airJump: 15, glide: 2 }, // Sledge
   { a: 'roll', b: 'bomb' }, // Rang
   { a: 'roll', b: 'block' }, // Muddletop
 ];
@@ -46,6 +46,10 @@ export const MOVES = [
 export const ROLL = { time: 0.42, speed: 13, rest: 0.12 };
 export const DASH = { time: 0.26, speed: 26, rest: 0.8, reach: 1, hurts: 2, push: 2 };
 export const BOMB = { rest: 1.4, throwTime: 0.16, range: 11, flight: 0.85, gravity: 20, blast: 3, hurts: 3, push: 4 };
+// Lightning from the sky, all around Sledge, or on the ground below him while he is in the air.
+// daze: seconds that a monster needs to get over it.
+export const STORM = { rest: 1.8, throwTime: 0.3, blast: 4.2, hurts: 3, push: 2, daze: 1 };
+const THROWN = { bomb: BOMB, storm: STORM };
 
 // Things that fly. turn: how sharply they bend towards their target.
 export const SHOTS = {
@@ -84,7 +88,6 @@ const CLIMB = 0.9; // onto a pointed roof, a hero pulls themselves up this far
 const COYOTE = 0.1; // a jump slightly after leaving a ledge still counts
 
 const STEEPEST = 1.25; // rise over run that can still be walked up
-const GNOME = 3;
 
 // Tougher monsters further from home.
 const ROCK_HEARTS = { forest: 6, snow: 8, crystal: 10, volcano: 12 };
@@ -102,7 +105,6 @@ export function createFighter(kind, spawn, hero = 0) {
     hero,
     player: undefined, // number of the player, set on joining
     biome: spawn.biome, // rock monsters only
-    blocksAllRound: kind === 'player' && hero === GNOME,
     x: spawn.x, y: spawn.y ?? 0, z: spawn.z, yaw: spawn.yaw,
     vy: 0, pushX: 0, pushZ: 0,
     grounded: true, blocking: false, speed: 0,
@@ -116,7 +118,7 @@ export function createFighter(kind, spawn, hero = 0) {
     jumpBuffer: 0, attackBuffer: 0, coyote: 0, airJumps: 1,
     dash: 0, // seconds left of a roll or dash
     dashX: 0, dashZ: 0, dashRest: 0,
-    special: Infinity, // seconds since B was last used for a dash or bomb
+    special: Infinity, // seconds since B was last used for a dash, a bomb or lightning
     specialBuffer: 0, blockHeld: false, gliding: false,
     stun: 0, safe: 0, down: 0, rest: 0, wander: null, talking: null, taunter: null, taunt: 0, provoking: null, blockedFlash: 0,
     barred: 0, // above 0 while the wall of a closed section is in the way
@@ -149,13 +151,13 @@ export const swingOf = (f) => (f.kind === 'player' ? COMBOS[f.hero][f.combo] : f
 
 /** Turns a player into another hero, on the spot. */
 export function changeHero(f, hero, events) {
-  Object.assign(f, { hero, blocksAllRound: hero === GNOME, attackTime: -1, combo: 0, comboTime: 0, dash: 0, gliding: false, blocking: false });
+  Object.assign(f, { hero, special: Math.max(f.special, 0.5), attackTime: -1, combo: 0, comboTime: 0, dash: 0, gliding: false, blocking: false });
   emit(events, 'change', f);
 }
 
 /**
  * inputs: Map of fighter -> { x, y, jump, attack, block }. jump/attack are true on the press only.
- * Things worth showing (jump, airjump, roll, dash, land, swing, windup, slam, shoot, throw, fizzle, boom, bounce,
+ * Things worth showing (jump, airjump, roll, dash, land, swing, windup, slam, shoot, throw, fizzle, boom, call, storm, bounce,
  * hit, block, taunt, burn, finisher, change, down, return, whirl, board, lift, dock) are added to world.events.
  */
 export function step(world, inputs, dt) {
@@ -217,7 +219,8 @@ function stepFighter(f, input, dt, world) {
   const tick = (key) => { f[key] = Math.max(0, f[key] - dt); };
   if (f.freeze === 0) ['comboTime', 'stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'specialBuffer', 'coyote', 'dash', 'dashRest', 'barred'].forEach(tick);
   const moves = movesOf(f);
-  const threw = f.special >= BOMB.throwTime;
+  const thrown = THROWN[moves.b]; // what leaves the hand a moment after the press
+  const threw = !thrown || f.special >= thrown.throwTime;
   if (f.freeze === 0) f.special += dt;
 
   if (f.down > 0) {
@@ -252,7 +255,7 @@ function stepFighter(f, input, dt, world) {
 
   if (input.block && !f.blockHeld) f.specialBuffer = BUFFER;
   f.blockHeld = input.block;
-  if (moves.b === 'bomb' && !threw && f.special >= BOMB.throwTime) throwBomb(f, world);
+  if (!threw && f.special >= thrown.throwTime) (moves.b === 'bomb' ? throwBomb : strikeStorm)(f, world);
 
   if (f.attackTime >= 0) {
     const { windup, active, recover } = swingOf(f);
@@ -319,9 +322,10 @@ function stepFighter(f, input, dt, world) {
         startDash(f, f.yaw, DASH);
         f.special = f.specialBuffer = 0;
         emit(events, 'dash', f);
-      } else if (moves.b === 'bomb' && f.special >= BOMB.rest) {
+      } else if (thrown && f.special >= thrown.rest) {
         f.special = f.specialBuffer = 0;
         f.attackTime = -1;
+        if (moves.b === 'storm') emit(events, 'call', f);
       }
     }
     if (f.attackBuffer > 0 && f.attackTime < 0 && !f.blocking && f.dash === 0) {
@@ -621,9 +625,7 @@ function strike(attacker, { fighters, events }) {
       y: Math.max(attacker.y, target.y) + 1,
       z: attacker.z + nz * edge,
     };
-    const facing = forward(target.yaw);
-    const seesIt = -(nx * facing.x + nz * facing.z) > 0;
-    if (target.blocking && (seesIt || target.blocksAllRound)) {
+    if (target.blocking) {
       // Blocked: no heart lost, and the attacker is dazed.
       target.blockedFlash = 0.25;
       target.pushX = nx * 4;
@@ -729,6 +731,22 @@ function throwBomb(f, world) {
     vx: (goal.x - from.x) / t, vy: (goal.y - from.y) / t + (BOMB.gravity * t) / 2, vz: (goal.z - from.z) / t,
   });
   emit(world.events, 'throw', f, from);
+}
+
+/** The lightning that Sledge called. Like bombs, it only hurts monsters. */
+export function strikeStorm(f, { fighters, land, events }) {
+  const y = floorUnder(f, land, land.under(f.x, f.y, f.z));
+  emit(events, 'storm', f, { y, high: f.y > y + 0.5, from: f.y });
+  for (const r of fighters) {
+    if (r.kind !== 'rock' || r.down > 0 || Math.abs(r.y - y) > 3) continue;
+    const dx = r.x - f.x, dz = r.z - f.z;
+    const dist = Math.hypot(dx, dz) || 0.001;
+    if (dist > STORM.blast + r.stats.radius) continue;
+    notice(r, f);
+    hurt(r, f, { nx: dx / dist, nz: dz / dist, spot: { x: r.x, y: r.y + 1.6, z: r.z }, hurts: STORM.hurts, push: STORM.push }, events);
+    r.stun = Math.max(r.stun, STORM.daze);
+    r.attackTime = -1;
+  }
 }
 
 function stepShots(world, dt) {

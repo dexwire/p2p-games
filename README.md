@@ -5,7 +5,7 @@ A simple third-person splitscreen game for kids, for 1 to 4 players on one scree
 | Hero | Bottom button | Left button | Right button |
 | --- | --- | --- | --- |
 | Blinx the kobold | Jump, double jump | Longsword, ends in a spin | Dash attack that cuts everything on the way |
-| Sledge the owlin | Jump. Again in the air: fly up high and glide down. A third press folds the wings | Warhammer, ends in lightning | Block (hold) |
+| Sledge the owlin | Jump. Again in the air: fly up high and glide down. A third press folds the wings | Warhammer, ends in lightning | Purple lightning that strikes everything around him. In the air, it strikes the ground below him |
 | Rang the goblin | Dash roll | Slingshot that aims itself, ends with three stones | Lobbed bomb |
 | Muddletop the gnome | Dash roll | Magic balls that find their target, ends with four | Magic dome that blocks all sides (hold) |
 
@@ -68,7 +68,7 @@ The tailor by the purple and yellow stall (🛍️) sells hats, glasses, neckwea
 
 ## Rock monsters
 
-Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Sledge and Muddletop can block the slam, which dazes them. Raising a block also makes the closest monster go for the blocker, for as long as the block is held and 4 seconds more. A mark over its head shows who drew it. A monster hit from far away also comes after whoever did it. Those in the forest have 6 hearts, in the snow 8, in the crystal cavern 10, and at the volcano 12. Then they fall into a heap for a minute, and longer if a hero is standing close by.
+Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Muddletop's dome blocks the slam, which dazes them. So does Sledge's lightning, for a second. Raising the dome also makes the closest monster go for Muddletop, for as long as the dome is held and 4 seconds more. A mark over its head shows who drew it. A monster hit from far away also comes after whoever did it. Those in the forest have 6 hearts, in the snow 8, in the crystal cavern 10, and at the volcano 12. Then they fall into a heap for a minute, and longer if a hero is standing close by.
 
 ## Controls
 

@@ -50,7 +50,9 @@ const SLEDGE = {
   run: pose(sledge, { x: 0.29, y: 0.96, z: -0.2, lx: -0.36, ly: 0.9, lz: -0.2, dip: 0.05, hp: -0.12, cp: -0.12, np: 0.2, rx: 0, rz: 0, fx: 0, fz: 0 }),
   air: pose(sledge, { x: 0.36, y: 1.1, z: -0.2, pitch: 1.6, yaw: -0.5, lx: -0.5, ly: 1.15, lz: -0.1, ry: 0.14, rz: -0.08, fy: 0.05, fz: 0.14 }),
   fly: pose(sledge, { x: 0.12, y: 0.86, z: -0.34, pitch: -1.1, yaw: 0.05, two: 1, np: 0.5, ry: -0.05, rz: 0.2, fy: -0.05, fz: 0.22 }),
-  block: pose(sledgeReady, { x: 0.32, y: 0.98, z: -0.38, pitch: 0.35, yaw: 1.4, roll: SIDE, two: 1, dip: 0.17, hy: 0, cy: 0, hp: -0.06, cp: -0.12, ny: 0, rz: 0.24, fz: -0.2 }),
+  // Lifts the hammer to the clouds, then brings the lightning down
+  call: pose(sledgeReady, { x: 0.2, y: 1.72, z: -0.08, pitch: 1.62, yaw: 0, two: 0, lx: -0.58, ly: 1.2, lz: -0.12, dip: -0.05, hy: 0, cy: 0, cp: 0.24, ny: 0, np: 0.3, rz: 0.14, fz: -0.14 }),
+  storm: pose(sledgeReady, { x: 0.05, y: 0.8, z: -0.48, pitch: -0.3, yaw: 0, two: 1, dip: 0.28, sz: -0.1, hy: 0, hp: -0.2, cy: 0, cp: -0.42, ny: 0, np: 0.5, rx: 0.12, rz: 0.26, fx: -0.12, fz: -0.28 }),
   swings: [
     swing(sledgeReady,
       { x: 0.4, y: 1.12, z: 0.12, pitch: 0.35, yaw: -2.3, roll: SIDE, dip: 0.13, sz: 0.1, sx: 0.04, hy: -0.6, cy: -0.8, cp: 0.08, cr: -0.14, ny: 1, rz: 0.22, fz: -0.04, fy: 0.07 },

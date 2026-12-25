@@ -110,11 +110,11 @@ test('every hero can finish their lessons', () => {
     const world = { fighters: practice ? [f, rock] : [f], events: [], shots: [], balloon: null, land };
     const lessons = createLessons(names);
     for (let t = 0; t < 40 * 60 && lessonOf(lessons); t++) {
-      const { button } = lessonOf(lessons), press = t % 24 === 0;
+      const { button, flying } = lessonOf(lessons), press = t % 24 === 0;
       if (button === 'stick') f.yaw = t * 0.02;
       else Object.assign(f, { x: 6, z: 50, yaw: 0 });
       world.events.length = 0;
-      step(world, new Map([[f, { x: 0, y: button === 'stick' ? -1 : 0, jump: button === 'jump' && press, attack: button === 'attack' && press, block: button === 'block' && t % 100 < 90 }]]), 1 / 60);
+      step(world, new Map([[f, { x: 0, y: button === 'stick' ? -1 : 0, jump: (button === 'jump' || flying) && press, attack: button === 'attack' && press, block: button === 'block' && t % 100 < 90 }]]), 1 / 60);
       learn(lessons, f, world.events, 1 / 60);
     }
     assert.equal(lessonOf(lessons), null, `${names[lessons.at]} of hero ${index}`);

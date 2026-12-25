@@ -225,7 +225,9 @@ function showLesson({ hud, lessons }) {
   if (hud.lesson.dataset.key === key && hud.lesson.dataset.sign === lesson.sign) return;
   Object.assign(hud.lesson.dataset, { key, sign: lesson.sign });
   const button = lesson.button === 'stick' ? stick('all') : rings(lesson.button);
-  hud.lesson.innerHTML = `<span class="press${lesson.hold ? ' hold' : lesson.twice ? ' twice' : lesson.button === 'stick' ? '' : ' tap'}">${button}</span><span class="sign">${lesson.sign}</span><span class="dots">${Array.from({ length: dots }, (_, i) => `<i class="${i < full ? 'full' : ''}"></i>`).join('')}</span>`;
+  // In the air first, then the button
+  const before = lesson.flying ? `<span class="press twice">${rings('jump')}</span>` : '';
+  hud.lesson.innerHTML = `${before}<span class="press${lesson.hold ? ' hold' : lesson.twice ? ' twice' : lesson.button === 'stick' ? '' : ' tap'}">${button}</span><span class="sign">${lesson.sign}</span><span class="dots">${Array.from({ length: dots }, (_, i) => `<i class="${i < full ? 'full' : ''}"></i>`).join('')}</span>`;
 }
 
 function place(player) {
@@ -553,7 +555,7 @@ function update(dt, seconds) {
   for (const event of world.events) {
     effects.play(event);
     audio.play(event);
-    if (event.type === 'slam' || event.type === 'boom') players.forEach((p) => p.chase.bump(event.x, event.z));
+    if (event.type === 'slam' || event.type === 'boom' || event.type === 'storm') players.forEach((p) => p.chase.bump(event.x, event.z));
     if (event.type === 'hit' || event.type === 'block' || (event.type === 'finisher' && event.fighter.hero < 2)) {
       for (const p of players) {
         if (event.type === 'hit' && event.by === p.fighter) p.chase.impact((event.close ? 0.3 : 0.12) * event.hurts);

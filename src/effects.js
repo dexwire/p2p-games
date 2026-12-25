@@ -3,6 +3,7 @@ import * as THREE from '../vendor/three.module.js';
 import { boulder, softEdge } from './kit.js';
 import { HEROES, PLAYER_COLORS } from './heroes.js';
 import { random } from './noise.js';
+import { createThunderbolts } from './gear.js';
 
 const AHEAD = new THREE.Vector3(0, 0, 1);
 const along = new THREE.Vector3();
@@ -135,11 +136,15 @@ function createPictures(scene, land) {
   const ground = { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 };
   const waves = pool(10, () => new THREE.Mesh(plane, new THREE.MeshBasicMaterial(basic(wave, { ...ground, blending: THREE.AdditiveBlending }))));
   const cracks = pool(10, () => new THREE.Mesh(plane.clone(), new THREE.MeshBasicMaterial(basic(crack, ground))));
-  const start = (object, item) => {
+  const shapes = createThunderbolts().map((group) => group.children[0]);
+  let shape = 0;
+  const bolts = pool(28, () => { const { geometry, material } = shapes[shape++ % shapes.length]; const o = new THREE.Mesh(geometry, material.clone()); o.frustumCulled = false; return o; }, 8);
+  /** delay: seconds until it shows. */
+  const start = (object, { delay = 0, ...item }) => {
     const old = live.findIndex((l) => l.object === object);
     if (old >= 0) live.splice(old, 1);
-    object.visible = true;
-    live.push({ object, age: 0, ...item });
+    object.visible = delay === 0;
+    live.push({ object, age: -delay, ...item });
   };
   const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3(), turn = new THREE.Quaternion();
   const lay = (object, { x, y, z }) => {
@@ -164,6 +169,15 @@ function createPictures(scene, land) {
       object.material.color.set(color);
       start(object, { life, show: (o, t) => { const s = size * (0.2 + 0.8 * (1 - (1 - t) ** 3)); o.scale.set(s, 1, s); o.material.opacity = (1 - t) ** 1.4 * 0.9; } });
     },
+    /** Lightning. tall: how far up it starts. wide: 1 for a big one. */
+    bolt(at, tall, wide, delay) {
+      const object = bolts();
+      object.position.set(at.x, at.y, at.z);
+      object.rotation.y = Math.random() * 6;
+      object.scale.set(wide, tall / 10, wide);
+      // Bright, a short dip, and it fades
+      start(object, { delay, life: 0.42, show: (o, t) => { o.material.opacity = t < 0.22 ? 1 : t < 0.34 ? 0.45 : ((1 - t) / 0.66) ** 1.3; } });
+    },
     crack(at, size) {
       const object = cracks();
       lay(object, at);
@@ -185,6 +199,8 @@ function createPictures(scene, land) {
       for (let i = live.length - 1; i >= 0; i--) {
         const item = live[i];
         item.age += dt;
+        if (item.age < 0) continue;
+        item.object.visible = true;
         const t = item.age / item.life;
         if (t >= 1) { item.object.visible = false; live.splice(i, 1); } else item.show(item.object, t);
       }
@@ -215,6 +231,7 @@ export function createEffects(scene, land) {
     }
   };
   const MAGIC = ['#7ff0ff', '#3fc4b6', '#ffffff'];
+  const STORMY = ['#b06cff', '#ffffff', '#7a3cff'];
   const DUST = ['#d8c6a0', '#c9b48a'];
   const STONE = ['#8a8378', '#a39a88', '#6e6860'];
   const puff = (at, count, speed, size) => burst(dust, count, at, { speed, up: 0.8, size, life: 0.7, gravity: 0, drag: 3.5, grow: 1.2, colors: DUST });
@@ -302,6 +319,33 @@ export function createEffects(scene, land) {
         burst(sparks, 44, at, { speed: 8, up: 6, size: 0.13, life: 0.55, gravity: 9, colors: ['#ff7a1c', '#ffd36b', '#fff3cf'] });
         burst(dust, 20, at, { speed: 4.5, up: 2.4, size: 0.5, life: 0.9, gravity: 0, drag: 3, grow: 1.1, colors: ['#5c5148', '#83705c', '#b59a72'] });
         burst(chips, 10, at, { speed: 4, up: 6, size: 0.08, life: 0.9, gravity: 16, colors: STONE });
+      }
+      if (event.type === 'call') {
+        burst(sparks, 16, { x: at.x, y: at.y + 1.9, z: at.z }, { speed: 1.6, up: 3.5, size: 0.06, life: 0.4, gravity: -3, stretch: 3, colors: STORMY });
+      }
+      if (event.type === 'storm') {
+        const tall = event.high ? event.from - at.y + 1.6 : 15;
+        const floor = (x, z) => ({ x, y: event.high ? at.y : Math.max(at.y - 1.5, Math.min(at.y + 1.5, land.floorAt(x, at.y + 0.5, z))), z });
+        const ring = (count, out, wide, wait) => {
+          const turn = Math.random() * 6;
+          for (let i = 0; i < count; i++) {
+            const a = turn + (i / count) * Math.PI * 2, d = out * (0.9 + Math.random() * 0.2);
+            const spot = floor(at.x + Math.cos(a) * d, at.z + Math.sin(a) * d);
+            pictures.bolt(spot, tall, wide, wait + Math.random() * 0.07);
+            burst(sparks, 5, spot, { speed: 3.5, up: 4, size: 0.06, life: 0.4, gravity: 9, stretch: 4, colors: STORMY });
+          }
+        };
+        // On the ground, the first one goes into his raised hammer.
+        pictures.bolt(event.high ? at : { x: at.x, y: at.y + 2, z: at.z }, tall, 1.3, 0);
+        ring(4, 1.7, 1, 0.01);
+        ring(7, 3.7, 0.9, 0.07);
+        pictures.wave(at, 11, '#b06cff', 0.5);
+        pictures.wave(at, 6, '#e8d4ff', 0.3);
+        pictures.crack(at, 5.2);
+        flash({ x: at.x, y: at.y + 0.5, z: at.z }, 2.2, 0.24, '#8a4cff');
+        burst(sparks, 40, { x: at.x, y: at.y + 0.3, z: at.z }, { speed: 9, up: 5, size: 0.07, life: 0.5, gravity: 7, stretch: 4, colors: STORMY });
+        burst(chips, 12, { x: at.x, y: at.y + 0.2, floor: at.y, z: at.z }, { speed: 5, up: 6, size: 0.09, life: 0.9, gravity: 16, colors: STONE });
+        puff({ x: at.x, y: at.y + 0.15, z: at.z }, 14, 6, 0.28);
       }
       if (event.type === 'burn') {
         burst(sparks, 26, at, { speed: 3, up: 6, size: 0.09, life: 0.6, gravity: 10, colors: ['#ff7a1c', '#ffd36b', '#ff4a1c'] });

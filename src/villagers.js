@@ -20,8 +20,8 @@ const RUST = { BROWN: '#9a4f34', LIGHT: '#e8a878', DARK: '#54281c', COPPER: '#d8
 const PEOPLE = [
   // The oak forest is a sight to see
   { say: '👉 🌳 🌳 🍄', folk: GOBLIN, cloth: '#4f7a8a', hair: '#e8e4da', skin: '#8fb878', holds: 'cane', size: 0.8 },
-  // Sledge can block, and it makes the monster angry
-  { say: '🦉 🛡️ 🗿 💢', folk: GOBLIN, cloth: '#a3473a', hair: '#3a2a22', holds: 'hammer', size: 0.92 },
+  // Sledge calls down lightning, and the monsters see stars
+  { say: '🦉 ⚡ 🗿 💫', folk: GOBLIN, cloth: '#a3473a', hair: '#3a2a22', holds: 'hammer', size: 0.92 },
   // Eat bread before the cold mountain
   { say: '🍞 😋 🏔️ 🥶', folk: GOBLIN, cloth: '#d8c49a', hair: '#c46a34', skin: '#b8d08a', holds: 'bread', size: 0.86, wears: { neck: 'bow' } },
   // Sledge flies up on the second jump
