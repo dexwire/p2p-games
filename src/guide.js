@@ -44,13 +44,13 @@ export function createGuide(index, camera, scene, land) {
       arrow.visible = goal !== null && f.down === 0 && goal.dist > 3.5;
       beam.visible = goal !== null;
       if (!goal) return;
-      const wanted = Math.atan2(f.x - goal.x, f.z - goal.z);
+      const wanted = Math.atan2(f.x - goal.via.x, f.z - goal.via.z);
       turn += Math.atan2(Math.sin(wanted - turn), Math.cos(wanted - turn)) * (1 - Math.exp(-10 * dt));
       const reach = 1.5 + Math.sin(time * 5) * 0.12;
       const x = f.x - Math.sin(turn) * reach, z = f.z - Math.cos(turn) * reach;
-      arrow.position.set(x, Math.max(f.y, land.height(x, z)) + 0.45, z);
+      arrow.position.set(x, Math.max(f.y, land.under(f.x, f.y, f.z) ? -100 : land.height(x, z)) + 0.45, z);
       arrow.rotation.y = turn;
-      beam.position.set(goal.x, goal.y - 1, goal.z);
+      beam.position.set(goal.beam.x, goal.beam.y - 1, goal.beam.z);
       // Fades out close by, so it does not hide the fight.
       beam.material.uniforms.uPower.value = Math.min(1, Math.max(0, (goal.dist - 5) / 8));
       beam.material.uniforms.uTime.value = time;
@@ -72,7 +72,7 @@ export function createSign(scene) {
   let shown = null;
   return {
     /** emoji: null hides the sign. */
-    update(villager, emoji, time) {
+    update(villager, emoji, time, tall = 2.45) {
       sprite.visible = emoji !== null && !villager.talking;
       if (emoji === null) return;
       if (emoji !== shown) {
@@ -93,7 +93,7 @@ export function createSign(scene) {
         map.needsUpdate = true;
       }
       sprite.scale.setScalar(0.85);
-      sprite.position.set(villager.x, villager.y + 2.45 + Math.sin(time * 2.4) * 0.08, villager.z);
+      sprite.position.set(villager.x, villager.y + tall + Math.sin(time * 2.4) * 0.08, villager.z);
     },
   };
 }

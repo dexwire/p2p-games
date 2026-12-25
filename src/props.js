@@ -4,6 +4,7 @@ import * as THREE from '../vendor/three.module.js';
 import { Kit, ball, boulder, box, brick, cone, limb, plume, ring, rod } from './kit.js';
 import { noise, random } from './noise.js';
 import { hatKit } from './cosmetics.js';
+import { DWELLINGS } from './dwellings.js';
 
 const MOSS = new THREE.Color('#7d9a45');
 const SNOW = new THREE.Color('#f4f8ff');
@@ -188,83 +189,6 @@ function ruin({ w, d, tall }) {
 
 const TIMBER = '#5b3f2b', TIMBER_LIGHT = '#8a6444';
 
-function house({ w, d, seed }) {
-  const rand = random(seed * 17 + 3);
-  const kit = new Kit();
-  const plaster = ['#eadcbc', '#e6cfa8', '#dfd3c0', '#ecd3b4', '#e2d9b8', '#ead0ba'][seed];
-  const [roofLow, roofHigh] = [['#8a4632', '#c4704a'], ['#5d6b4a', '#8f9c62'], ['#7a5a34', '#c09a55'], ['#5a5f78', '#8a93ac'], ['#8a4632', '#c4704a'], ['#7a5a34', '#c09a55']][seed];
-  const X = w / 2, Z = d / 2, WALL = 2.6, PEAK = 2.3 + (seed % 2) * 0.5;
-  // Stone footing
-  for (const [length, turn, off] of [[w, 0, Z], [d, Math.PI / 2, X]]) {
-    const count = Math.round(length / 0.7);
-    for (let i = 0; i < count; i++) {
-      const t = ((i + 0.5) / count - 0.5) * length;
-      for (const s of [-1, 1]) kit.add(brick(rand() * 40), pick(STONES, rand), { at: [turn ? s * off : t, 0.2, turn ? t : s * off], rot: [0, turn, 0], scale: [length / count, 0.7, 0.3], finish: 'stone' });
-    }
-  }
-  kit.add(box(), plaster, { at: [0, WALL / 2, 0], scale: [w, WALL, d] });
-  const gable = new THREE.ExtrudeGeometry(new THREE.Shape([new THREE.Vector2(-Z, 0), new THREE.Vector2(Z, 0), new THREE.Vector2(0, PEAK)]), { depth: w - 0.02, bevelEnabled: false });
-  kit.add(gable, plaster, { at: [-X + 0.01, WALL, 0], rot: [0, Math.PI / 2, 0] });
-  const beam = (x0, y0, z0, x1, y1, z1, size = 0.17) => {
-    const a = new THREE.Vector3(x0, y0, z0), b = new THREE.Vector3(x1, y1, z1);
-    const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()));
-    kit.add(box(), TIMBER, { at: a.clone().add(b).multiplyScalar(0.5).toArray(), rot: [e.x, e.y, e.z], scale: [size, a.distanceTo(b) + size * 0.6, size], top: TIMBER_LIGHT });
-  };
-  for (const sz of [-1, 1]) {
-    for (const x of [-X, -X * 0.36, X * 0.36, X]) beam(x, 0.5, sz * Z, x, WALL, sz * Z);
-    beam(-X, WALL, sz * Z, X, WALL, sz * Z);
-    beam(-X, 1.5, sz * Z, -X * 0.36, 1.5, sz * Z, 0.12);
-    beam(-X, 0.6, sz * Z, -X * 0.36, 1.5, sz * Z, 0.12);
-    beam(X, 0.6, sz * Z, X * 0.36, 1.5, sz * Z, 0.12);
-  }
-  for (const sx of [-1, 1]) {
-    beam(sx * X, WALL, -Z, sx * X, WALL, Z);
-    beam(sx * X, WALL, 0, sx * X, WALL + PEAK - 0.2, 0, 0.14);
-    beam(sx * X, 0.5, 0, sx * X, WALL, 0);
-    beam(sx * X, WALL, -Z * 0.95, sx * X, WALL + PEAK, 0, 0.15);
-    beam(sx * X, WALL, Z * 0.95, sx * X, WALL + PEAK, 0, 0.15);
-  }
-  // Roof: rows of uneven shingles
-  const slope = Math.atan2(PEAK, Z), slant = Math.hypot(PEAK, Z) + 0.6, rows = 8, across = Math.round((w + 1) / 0.55);
-  for (const s of [-1, 1]) {
-    for (let r = 0; r < rows; r++) {
-      const along = ((r + 0.5) / rows) * slant; // down from the ridge
-      for (let i = 0; i < across; i++) {
-        kit.add(box(), rand() > 0.5 ? roofLow : roofHigh, {
-          at: [((i + 0.5) / across - 0.5) * (w + 1), WALL + PEAK + 0.14 - Math.sin(slope) * along, s * Math.cos(slope) * along],
-          rot: [s * (slope - 0.1), 0, 0], scale: [(w + 1) / across - 0.02, 0.09 + rand() * 0.05, slant / rows + 0.14], top: roofHigh });
-      }
-    }
-  }
-  kit.add(rod(0.13, 0.13, w + 1.1, 8), roofLow, { at: [0, WALL + PEAK + 0.17, 0], rot: [0, 0, Math.PI / 2] });
-  // Chimney
-  for (let i = 0; i < 6; i++) kit.add(brick(rand() * 40), pick(STONES, rand), { at: [X * 0.55, WALL + 0.9 + i * 0.42, Z * 0.35], rot: [0, i * 1.57, 0], scale: [0.72, 0.44, 0.72], finish: 'stone' });
-  // Door with a step and a lamp, round-topped
-  kit.add(box(), '#7a4a2c', { at: [0, 1.0, -Z - 0.06], scale: [1.05, 1.7, 0.12], top: '#a06a40' });
-  kit.add(rod(0.525, 0.525, 0.12, 20), '#a06a40', { at: [0, 1.85, -Z - 0.06], rot: [Math.PI / 2, 0, 0] });
-  for (const x of [-0.26, 0, 0.26]) kit.add(box(), TIMBER, { at: [x, 1.05, -Z - 0.13], scale: [0.025, 1.8, 0.02] });
-  kit.add(ball(8, 6), '#d9a441', { at: [0.38, 1.05, -Z - 0.16], scale: 0.055, finish: 'metal' });
-  kit.add(brick(3), '#a39a88', { at: [0, 0.08, -Z - 0.55], scale: [1.6, 0.24, 0.8], finish: 'stone' });
-  kit.add(box(), '#ffdf8a', { at: [0.85, 2.0, -Z - 0.2], scale: [0.16, 0.24, 0.16], finish: 'glow' });
-  kit.add(cone(0.16, 0.14, 4), '#4a4038', { at: [0.85, 2.18, -Z - 0.2] });
-  // Windows with shutters and flower boxes
-  const windowAt = (x, z, turn) => {
-    const c = Math.cos(turn), s = Math.sin(turn);
-    const put = (geometry, color, ox, y, oz, scale, finish) => kit.add(geometry, color, { at: [x + ox * c + oz * s, y, z - ox * s + oz * c], rot: [0, turn, 0], scale, finish });
-    put(box(), '#ffe09a', 0, 1.65, -0.03, [0.72, 0.78, 0.08], 'glow');
-    put(box(), TIMBER, 0, 1.65, -0.08, [0.06, 0.8, 0.05]);
-    put(box(), TIMBER, 0, 1.65, -0.08, [0.74, 0.06, 0.05]);
-    for (const k of [-1, 1]) put(box(), roofLow, k * 0.56, 1.65, -0.09, [0.32, 0.86, 0.06]);
-    put(box(), TIMBER_LIGHT, 0, 1.16, -0.18, [0.9, 0.18, 0.26]);
-    for (let i = 0; i < 7; i++) put(ball(6, 4), ['#e2585f', '#f2b632', '#f4e6ff'][i % 3], -0.36 + i * 0.12, 1.32 + (i % 2) * 0.05, -0.2, 0.075);
-  };
-  windowAt(-X * 0.68, -Z, 0);
-  windowAt(X * 0.68, -Z, 0);
-  windowAt(-X, 0.9, Math.PI / 2);
-  windowAt(X, 0.9, -Math.PI / 2);
-  return kit;
-}
-
 function windmill() {
   const rand = random(5);
   const kit = new Kit();
@@ -379,4 +303,4 @@ function campfire() {
   return kit;
 }
 
-export const PROPS = { oak, tree, pine, snowpine: pine, deadtree, basalt, ice, boulder: rockPile, log, mushroom, bush, ruin, house, windmill, well, stall, barrel, lantern, fence, campfire };
+export const PROPS = { oak, tree, pine, snowpine: pine, deadtree, basalt, ice, boulder: rockPile, log, mushroom, bush, ruin, windmill, well, stall, barrel, lantern, fence, campfire, ...DWELLINGS };

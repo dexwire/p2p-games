@@ -12,7 +12,14 @@ export const FINISH = {
   stone: std({ roughness: 0.93, flatShading: true }),
   ice: std({ roughness: 0.18, flatShading: true, emissive: '#1f5f8a', emissiveIntensity: 0.25 }),
   glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+  crystal: std({ roughness: 0.12, flatShading: true }),
 };
+// Crystals shine in their own colour, brightest at the edges.
+FINISH.crystal.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+    totalEmissiveRadiance += diffuseColor.rgb * (0.32 + 0.75 * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0));`);
+};
+FINISH.crystal.customProgramCacheKey = () => 'crystal';
 
 /** Makes a ball fade out towards its edge, so it has no outline: smoke, dust, flashes. Needs a Lambert material. */
 export function softEdge(material) {

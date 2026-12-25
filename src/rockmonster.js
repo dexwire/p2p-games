@@ -1,7 +1,7 @@
 // The rock monster: loose boulders held together by a warm glow that shows in the gaps.
 import * as THREE from '../vendor/three.module.js';
 import { PLAYER_COLORS } from './heroes.js';
-import { FINISH, Kit, ball, boulder, cone, limb } from './kit.js';
+import { FINISH, Kit, ball, boulder, cone, limb, rod } from './kit.js';
 import { random } from './noise.js';
 
 // cover: what lies on whatever faces up, from this slope (1 is level) onwards.
@@ -9,6 +9,7 @@ const LOOKS = {
   forest: { stones: ['#75706c', '#7f6e60', '#6d6f66'], cover: '#6f8f45', from: 0.62, glow: '#ffb03c', core: '#fff3c4', crystal: ['#7a9a3c', '#d6ef8a'], size: 1 },
   snow: { stones: ['#8fa3b8', '#9fb2c4', '#8496ac'], cover: '#f6faff', from: 0.38, glow: '#56d8ff', core: '#eafcff', crystal: ['#5fb8e8', '#e6fbff'], size: 1.05 },
   volcano: { stones: ['#3a3336', '#453a39', '#332f35'], cover: '#5a4038', from: 0.8, glow: '#ff5a1c', core: '#ffe27a', crystal: ['#c22a0c', '#ffb03c'], size: 1.14 },
+  crystal: { stones: ['#6a5f92', '#77699c', '#5d5888'], cover: '#7a68b8', from: 0.7, glow: '#d06aff', core: '#ffe8ff', crystal: ['#5a24c8', '#c090ff'], size: 1.1 },
 };
 
 const tmp = new THREE.Vector3();
@@ -59,7 +60,14 @@ export function createRockMonster(index, biome = 'forest') {
     }
   }
   // Crystals on the back
-  for (const [x, y, z, h, tilt] of [[0.3, 0.75, 0.42, 0.5, -0.3], [0.08, 0.8, 0.55, 0.7, 0.05], [-0.18, 0.75, 0.48, 0.42, 0.35]]) {
+  const shiny = biome === 'crystal';
+  const shard = (kit, [x, y, z], h, r, rot, cold) => kit.include(new Kit()
+    .add(rod(r * 0.85, r, h, 6), cold ? '#0f6fb0' : look.crystal[0], { at: [0, h / 2, 0], top: cold ? '#6cd8f8' : look.crystal[1], finish: 'crystal' })
+    .add(cone(r * 0.85, r * 1.9, 6), cold ? '#6cd8f8' : look.crystal[1], { at: [0, h + r * 0.95, 0], top: '#ffffff', finish: 'crystal' }), { at: [x, y, z], rot });
+  if (shiny) {
+    for (const [x, y, z, h, r, tilt, lean] of [[0, 0.62, 0.5, 1.05, 0.2, 0, 0.55], [0.36, 0.6, 0.42, 0.75, 0.16, -0.5, 0.5], [-0.38, 0.6, 0.42, 0.85, 0.17, 0.5, 0.45], [0.2, 0.3, 0.72, 0.5, 0.13, -0.3, 1.1], [-0.2, 0.3, 0.72, 0.55, 0.13, 0.35, 1.15]]) shard(chest, [x, y, z], h, r, [lean, 0, tilt], r < 0.17);
+    for (let i = -1; i <= 1; i++) chest.add(ball(8, 6), GLOW, { at: [i * 0.36, 0.16 - Math.abs(i) * 0.1, -0.68], rot: [0, 0, i * 0.5], scale: [0.05, 0.2, 0.05], finish: 'glow' });
+  } else for (const [x, y, z, h, tilt] of [[0.3, 0.75, 0.42, 0.5, -0.3], [0.08, 0.8, 0.55, 0.7, 0.05], [-0.18, 0.75, 0.48, 0.42, 0.35]]) {
     chest.add(cone(0.12, h, 6), look.crystal[0], { at: [x, y, z], rot: [0.5, 0, tilt], top: look.crystal[1], finish: biome === 'volcano' ? 'glow' : 'gloss' });
   }
   const chestPart = part(chest, [0, 1.42, 0]);
@@ -82,6 +90,9 @@ export function createRockMonster(index, biome = 'forest') {
     // Curved horns and burning cracks
     head.add(limb([[0.32, 0.25, 0], [0.55, 0.42, -0.02], [0.6, 0.7, -0.12]], [0.13, 0.09, 0.012], 7), '#2a2427', { top: '#ff7a2a', finish: 'stone', mirror: true });
     for (const s of [-0.12, 0.1]) head.add(cone(0.08, 0.34, 6), '#ff5a1c', { at: [s, 0.52, 0.05], rot: [0.1, 0, -s * 2], top: '#ffe27a', finish: 'glow' });
+  } else if (shiny) {
+    // A crown of crystal
+    for (let i = -2; i <= 2; i++) shard(head, [i * 0.18, 0.38 - Math.abs(i) * 0.06, 0.02], 0.36 - Math.abs(i) * 0.08, 0.085, [0.1, 0, -i * 0.28], i % 2 !== 0);
   } else head.add(limb([[0.1, 0.42, 0], [0.12, 0.6, 0.02], [0.18, 0.72, 0]], [0.025, 0.02, 0.012], 6), '#5e8f3c');
   if (biome === 'forest') for (const s of [-1, 1]) head.add(ball(10, 6), '#8cc152', { at: [0.18 + s * 0.11, 0.75, 0], rot: [0, 0, s * 0.5], scale: [0.13, 0.03, 0.07] });
   const headPart = part(head, [0, 2.2, -0.42]);
@@ -93,6 +104,7 @@ export function createRockMonster(index, biome = 'forest') {
     rock(kit, [side * 0.1, -0.62, -0.03], [0.27, 0.27, 0.27], false);
     ember(kit, [side * 0.08, -0.88, -0.05], [0.2, 0.18, 0.2]);
     rock(kit, [side * 0.06, -1.2, -0.08], [0.46, 0.42, 0.48]);
+    if (shiny) for (const [out, lean] of [[0.1, 0.35], [0.26, 0.9]]) shard(kit, [side * out, 0.3 - out * 0.4, 0], 0.4, 0.11, [0, 0, -side * lean], out > 0.2);
     return part(kit, [side * 1.05, 1.78, -0.05]);
   });
 

@@ -19,7 +19,7 @@ const debug = new URLSearchParams(location.search).has('debug');
 const renderer = createRenderer(document.querySelector('#game'));
 const { scene, environment, effects, shots } = createStage(renderer, land);
 const world = createWorld(land);
-const minimap = createMinimap(document.querySelector('#map'), environment.survey, land.radius + 4);
+const minimap = createMinimap(document.querySelector('#map'), environment.survey, land.caves, land.radius + 4);
 const views = world.fighters.map((f, i) => createFighterView(f, i, scene, land));
 
 const villagers = world.fighters.filter((f) => f.kind === 'villager');
@@ -271,17 +271,20 @@ function update(dt, seconds) {
   }
   world.events.length = 0;
 
-  views.forEach((v) => v.update(dt, seconds));
+  views.forEach((v, i) => {
+    const f = world.fighters[i];
+    v.update(dt, seconds, players.length ? Math.min(...players.map((p) => Math.hypot(p.fighter.x - f.x, p.fighter.z - f.z))) : 0);
+  });
   lineup.forEach((v) => v.update(dt, seconds));
   shots.update(world.shots, seconds);
   effects.update(dt);
   environment.update(seconds);
   const marks = [];
-  signs[villagers.indexOf(shopkeeper)].update(shopkeeper, '🛍️', seconds);
+  signs[villagers.indexOf(shopkeeper)].update(shopkeeper, '🛍️', seconds, villagerViews[villagers.indexOf(shopkeeper)].tall);
   for (const quest of quests) {
     const giver = villagers[quest.giver];
     const sign = quest.state === 'open' ? '❗' : quest.state === 'ready' ? '💰' : null;
-    signs[quest.giver].update(giver, sign, seconds);
+    signs[quest.giver].update(giver, sign, seconds, villagerViews[quest.giver].tall);
     villagerViews[quest.giver].say(wordsOf(quest));
     if (sign) marks.push({ x: giver.x, z: giver.z, sign });
     if (quest.state !== 'active') continue;
@@ -315,7 +318,7 @@ function updateHud({ fighter: f, hud, wallet }, input) {
   if (hud.hearts.textContent !== hearts) hud.hearts.textContent = hearts;
   hud.lost.hidden = Boolean(input);
   // Announce each place on the way in.
-  const place = placeAt(f.x, f.z);
+  const place = placeAt(f.x, f.z, land.under(f.x, f.y, f.z) ? land.caves : null);
   if (place && place !== hud.placeName) {
     hud.placeName = place;
     hud.place.textContent = PLACES[place].name;
@@ -353,6 +356,7 @@ function draw(dt, time) {
       camera.aspect = aspect;
       camera.updateProjectionMatrix();
     }
+    views.forEach((v) => v.cull(camera, focus));
     environment.prepare(camera, focus, dt, (r.h * renderer.getPixelRatio()) / 700);
     // WebGL measures from the bottom left.
     const bottom = innerHeight - r.y - r.h;

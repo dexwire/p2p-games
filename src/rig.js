@@ -127,7 +127,7 @@ export function createRig(index, color, model) {
   };
   /** Fixes a rigid thing, drawn where it belongs on the sculpture, to a bone. */
   const attach = (kit, name, mirrored = false) => {
-    const thing = kit.build(DRESSED);
+    const thing = kit.build(DRESSED, !model.poses); // the body alone is shadow enough for a villager
     const holder = new THREE.Group();
     holder.position.set(...clay.bones[name].at.map((v) => -v));
     if (mirrored) thing.scale.x = -1;
@@ -135,11 +135,13 @@ export function createRig(index, color, model) {
     bones[name].add(holder);
     return holder;
   };
-  wrap(geometry);
+  const skin = wrap(geometry);
+  const small = []; // things nobody can make out from afar
   for (const [name, kit] of Object.entries(rigid)) {
-    attach(kit, name);
+    const part = attach(kit, name);
+    if (name !== 'head') small.push(part);
     const twin = name.replace(/R$/, 'L');
-    if (twin !== name && !rigid[twin]) attach(kit, twin, true);
+    if (twin !== name && !rigid[twin]) small.push(attach(kit, twin, true));
   }
   const lids = attach(model.lids, 'head');
   const ownHat = model.hatGeometry && [wrap(model.hatGeometry), ...Object.entries(model.hatRigid).map(([name, kit]) => attach(kit, name))];
@@ -175,7 +177,7 @@ export function createRig(index, color, model) {
   const bolts = model.lightning && createLightning();
   bolts?.forEach((bolt) => { bolt.position.set(...model.lightning); weapon.add(bolt); });
   const ribbon = model.edge && createRibbon(color, model.edge, weapon, root);
-  const streak = index === 0 ? createStreak(color) : null;
+  const streak = index === 0 && model.edge ? createStreak(color) : null;
   if (streak) root.add(streak.group);
 
   // Arms bend down and out, legs bend forward.
@@ -186,7 +188,8 @@ export function createRig(index, color, model) {
   const legLength = clay.bones.legR.at[1] - clay.bones.footR.at[1];
 
   const poses = {};
-  for (const [name, pose] of Object.entries(POSES[index])) {
+  for (const [name, pose] of Object.entries(model.poses ?? POSES[index])) {
+    if (name === 'leaning' || name === 'carrying') continue;
     poses[name] = name === 'swings' ? pose.map((s) => ({ ...s, windup: list(s.windup), middle: list(s.middle), end: list(s.end) })) : list(pose);
   }
   const at = Float64Array.from(poses.idle); // where every number is
@@ -206,6 +209,7 @@ export function createRig(index, color, model) {
   const ankles = [clay.bones.footR.at, clay.bones.footL.at];
 
   let walk = 0, stride = 0, guard = 0, air = 0, flip = 0, airJumps = 1, fly = 0, level = 0, bank = 0, beat = 0, dash = 0;
+  let talk = 0;
   let fight = 0; // seconds left on guard
   let hearts = null, blink = 2, wince = 0, wasGrounded = true, fallSpeed = 0;
   let last = null; // { x, y, z, yaw } in the frame before
@@ -226,6 +230,11 @@ export function createRig(index, color, model) {
   return {
     root,
     size,
+    /** Draws fewer details from far away. */
+    detail(close) {
+      skin.castShadow = close;
+      for (const part of small) part.visible = close;
+    },
     /** wearing: slot -> item id, see cosmetics.js. */
     wear(wearing) {
       for (const slot of ['hat', 'face', 'neck']) {
@@ -296,6 +305,12 @@ export function createRig(index, color, model) {
       if (!f.grounded) blend(poses.air, air);
       if (f.blocking && poses.block) blend(poses.block, 1);
       if (fly > 0.05 && poses.fly) blend(poses.fly, fly);
+      if (poses.talk) {
+        talk = ease(talk, f.talking ? 1 : 0, dt, 9);
+        blend(poses.talk, talk);
+        goal[N.lx] += Math.sin(time * 9) * 0.11 * talk;
+        goal[N.np] += Math.sin(time * 6) * 0.07 * talk;
+      }
       let strength = 13, bounce = 0.72;
       if (f.dash > 0 && !rolling) { goal.set(poses.dash); strength = 42; bounce = 0.9; }
       if (f.blocking) { strength = 26; bounce = 0.75; }

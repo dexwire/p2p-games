@@ -207,6 +207,8 @@ const RECIPES = {
     }
     return out;
   }],
+  // A drop of water in a cave
+  drip: [0.3, 4, (r) => ring(silence(0.4), [[950 + r() * 500, 0.6, 0.14], [2100 + r() * 700, 0.2, 0.07]], { at: 0.01, bend: -0.35, attack: 0.004 })],
   bubble: [0.3, 4, (r) => {
     const out = silence(0.4);
     for (let k = 0; k < 2; k++) ring(out, [[110 + r() * 130, 0.8, 0.12 + r() * 0.08]], { at: k * (0.08 + r() * 0.08), bend: -0.55, attack: 0.02 });

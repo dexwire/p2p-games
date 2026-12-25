@@ -116,3 +116,17 @@ const MUDDLETOP = {
 };
 
 export const POSES = [BLINX, SLEDGE, RANG, MUDDLETOP];
+
+// ---- Their relatives: empty hands, or a stick to lean on. They never fight. talk waves the free hand.
+/** hips, shoulder: heights. out: how far the hands hang from the middle. */
+function folk(hips, shoulder, out) {
+  const idle = pose({}, { x: out, y: hips + 0.05, z: -0.09, pitch: -0.15, yaw: -0.3, roll: 0, two: 0, lx: -out, ly: hips + 0.04, lz: -0.07, rx: 0.02, rz: 0.02, fx: -0.02, fz: -0.02 });
+  const run = pose(idle, { ly: hips + 0.08, y: hips + 0.09, dip: 0.02, hp: -0.06, cp: -0.06, np: 0.1, rx: 0, rz: 0, fx: 0, fz: 0 });
+  const lean = { x: out + 0.05, y: hips + 0.13, z: -0.2, pitch: 1.5, yaw: 0 };
+  const carry = { y: hips + 0.17, z: -0.2, pitch: 1.05, yaw: -0.2 };
+  return { idle, ready: idle, run, air: idle, swings: [],
+    talk: pose(idle, { lx: -out - 0.08, ly: shoulder + 0.2, lz: -0.14, cr: 0.05, np: -0.12 }),
+    carrying: { idle: pose(idle, carry), ready: pose(idle, carry), run: pose(run, carry), air: pose(idle, carry), talk: pose(idle, { ...carry, lx: -out - 0.08, ly: shoulder + 0.2, lz: -0.14, cr: 0.05, np: -0.12 }) },
+    leaning: { idle: pose(idle, lean), ready: pose(idle, lean), run: pose(run, { ...lean, pitch: 1.2 }), air: pose(idle, lean), talk: pose(idle, { ...lean, lx: -out - 0.08, ly: shoulder + 0.2, lz: -0.14, cr: 0.05, np: -0.12 }) } };
+}
+export const FOLK_POSES = { 0: folk(0.62, 1.05, 0.3), 2: folk(0.48, 0.86, 0.3), 3: folk(0.4, 0.72, 0.29) };

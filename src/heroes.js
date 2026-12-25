@@ -105,7 +105,17 @@ function closedLids({ x, y, z, size, turn }, color) {
 
 // ---------------------------------------------------------------- Blinx the kobold
 
-function blinx({ color }) {
+/**
+ * A plainer body for one of the many relatives of hero number `index`: { clay, geometry, rigid, lids, fit, ... }.
+ * The same one is dyed and dressed for each of them.
+ */
+export function sculpt(index) {
+  return (relatives[index] ??= HEROES[index].build({ ...HEROES[index], coarse: 1.7 }));
+}
+const relatives = [];
+const named = (name, coarse) => (coarse > 1 ? `${name} folk` : name);
+
+function blinx({ color, coarse = 1 }) {
   const SCALE = '#c04a2c', LIGHT = '#ee8a52', DARK = '#7d2a20', BELLY = '#f3d49c';
   const S = [0.19, 1.05, 0.0], E = [0.36, 0.88, 0.04], W = [0.52, 0.72, 0.0];
   const clay = new Clay({
@@ -114,7 +124,7 @@ function blinx({ color }) {
     legR: { at: [0.115, 0.6, 0.02], parent: 'hips' }, shinR: { at: [0.135, 0.34, -0.05], parent: 'legR' }, footR: { at: [0.135, 0.09, 0.03], parent: 'shinR' },
     tail1: { at: [0, 0.6, 0.12], parent: 'hips' }, tail2: { at: [0, 0.5, 0.36], parent: 'tail1' }, tail3: { at: [0, 0.44, 0.6], parent: 'tail2' }, tail4: { at: [0, 0.48, 0.84], parent: 'tail3' },
     scarf1: { at: [0.05, 1.1, 0.15], parent: 'chest' }, scarf2: { at: [0.07, 0.93, 0.24], parent: 'scarf1' },
-  });
+  }, undefined, coarse);
   const belly = paintTo(BELLY), dark = paintTo(DARK);
   const skin = clay.layer({ color: SCALE, grain: 'scales', blend: 0.07, paint(p, n, c) {
     // A pale, banded underside from the throat to the tail
@@ -243,8 +253,8 @@ function blinx({ color }) {
     .add(box(), '#6f7a8a', { at: [0, 0, -0.46], scale: [0.034, 0.016, 0.62], finish: 'metal' });
   for (let i = 0; i < 6; i++) weapon.add(ring(0.024, 0.0045), '#2e1c12', { at: [0, 0, -0.02 + i * 0.045] });
 
-  return { size: 0.86, clay, geometry: bodyOf('Blinx', clay), weapon, edge: [-0.3, -1.2], ends: [1.2, 0.3],
-    rigid: { head, chest, hips, armL: guard, footR: foot, tail1: spikes(0.16, 0.36, 3, 1), tail2: spikes(0.37, 0.58, 3, 0.85), tail3: spikes(0.61, 0.8, 3, 0.65).add(ring(0.056, 0.014), BRASS, { at: [0, 0.445, 0.66], rot: [0.12, 0, 0], finish: 'metal' }) },
+  return { size: 0.86, clay, geometry: bodyOf(named('Blinx', coarse), clay), weapon, edge: [-0.3, -1.2], ends: [1.2, 0.3],
+    rigid: { head, chest, hips, ...(coarse > 1 ? {} : { armL: guard }), footR: foot, tail1: spikes(0.16, 0.36, 3, 1), tail2: spikes(0.37, 0.58, 3, 0.85), tail3: spikes(0.61, 0.8, 3, 0.65).add(ring(0.056, 0.014), BRASS, { at: [0, 0.445, 0.66], rot: [0.12, 0, 0], finish: 'metal' }) },
     lids: closedLids({ x: 0.105, y: 1.408, z: -0.13, size: 0.071, turn: 0.6 }, SCALE),
     fit: { eyes: { x: 0.105, y: 0.19, z: -0.115, size: 0.071, turn: 0.6 }, hat: { y: 0.27, z: 0.045, size: 0.172 }, neck: { y: 1.13, r: 0.15, front: -0.16 } } };
 }
@@ -392,7 +402,7 @@ function sledge({ color }) {
 // Where the tips of the slingshot are, from the hand that holds it.
 const FORK = { x: 0.15, z: -0.36 };
 
-function rang({ color }) {
+function rang({ color, coarse = 1 }) {
   const SKIN_LOW = '#7fae70', SKIN = '#a9cf8c', PINK = '#e59a86', COAT = '#7d5238', COAT_LIGHT = '#a8774e', SHIRT = '#e0cda4', HAIR = '#dcc94c';
   const S = [0.185, 0.86, 0.01], E = [0.335, 0.72, 0.04], W = [0.47, 0.585, 0.0];
   const clay = new Clay({
@@ -400,7 +410,7 @@ function rang({ color }) {
     armR: { at: S, parent: 'chest' }, foreR: { at: E, parent: 'armR' }, handR: { at: W, parent: 'foreR' },
     legR: { at: [0.11, 0.46, 0], parent: 'hips' }, shinR: { at: [0.125, 0.27, -0.035], parent: 'legR' }, footR: { at: [0.125, 0.09, 0.02], parent: 'shinR' },
     earR: { at: [0.25, 1.2, 0.02], parent: 'head' }, ear2R: { at: [0.43, 1.28, 0.05], parent: 'earR' },
-  }, 0.0178);
+  }, 0.0178, coarse);
   const blush = paintTo('#e2886c'), pale = paintTo('#d3e8b0'), deep = paintTo('#557f52');
   const skin = clay.layer({ color: SKIN_LOW, top: SKIN, grain: 'skin', blend: 0.06, paint(p, n, c) {
     if (p.y < 0.95) return;
@@ -459,29 +469,36 @@ function rang({ color }) {
   }
   hood.limb('chest', [[0, 0.93, 0.13], [0, 0.85, 0.19], [0, 0.75, 0.205], [0.02, 0.66, 0.2]], [0.1, 0.095, 0.05, 0.01], { color: COAT, top: COAT_LIGHT });
 
-  const head = new Kit();
-  // Mouth: a wide smile with one tooth
-  const lip = (x, y) => Clay.onto(skin, [x, y, -0.6], [0, 0, 1], -0.002);
-  head.add(limb([lip(-0.125, 1.13), lip(-0.09, 1.107), lip(-0.045, 1.094), lip(0, 1.09), lip(0.045, 1.094), lip(0.09, 1.107), lip(0.125, 1.13)], [0.003, 0.006, 0.0075, 0.008, 0.0075, 0.006, 0.003], 7), '#4d2420');
-  const [tx, ty, tz] = lip(0.055, 1.095);
-  head.add(cone(0.011, 0.028, 8), '#fff8e6', { at: [tx, ty + 0.012, tz - 0.006] });
-  head.add(ball(8, 6), '#3c2a22', { at: Clay.onto(skin, [0.024, 1.158, -0.6], [0, 0, 1], -0.004), scale: [0.008, 0.006, 0.006], mirror: true });
-  head.add(limb([[0.045, 1.312, -0.235], [0.1, 1.342, -0.225], [0.165, 1.315, -0.182]], [0.006, 0.012, 0.004], 8), '#b09a30', { mirror: true });
-  // Short tufty hair, thickest along the top
-  const rand = random(33);
-  for (let i = 0; i < 230; i++) {
-    const a = i * 2.39996, up = 1 - (i / 230) * 0.92;
-    const side = Math.sqrt(1 - up * up);
-    const n = [Math.sin(a) * side, up, Math.cos(a) * side];
-    if (n[2] < -0.5 && up < 0.8) continue;
-    if (Math.abs(n[0]) > 0.86) continue;
-    const root = Clay.onto(skin, [n[0] * 0.6, 1.25 + n[1] * 0.6, 0.02 + n[2] * 0.6], n.map((v) => -v), -0.012);
-    const l = (0.045 + rand() * 0.035) * (0.7 + up * 0.75);
-    const lean = [(rand() - 0.5) * 0.5 + 0.22, 0.35, 0.35 + (rand() - 0.5) * 0.4];
-    const p = (t) => root.map((v, k) => v + (n[k] + lean[k] * t) * l * t);
-    head.add(limb([root, p(0.55), p(1.1)], [0.026, 0.02, 0.001], 5), [HAIR, '#c9b43c', '#ecdc6a'][Math.floor(rand() * 3)], { top: '#fbf2a4' });
-  }
-  eyes(head, { x: 0.094, y: 1.222, z: -0.187, size: 0.066, white: '#fbf8ee', iris: '#b8741c', pupil: [0.5, 0.54], lid: SKIN, lidOpen: 0.62, lidTilt: 0.0, turn: 0.26 });
+  const makeHead = (dyed = HAIR) => {
+    const head = new Kit();
+    // Mouth: a wide smile with one tooth
+    const lip = (x, y) => Clay.onto(skin, [x, y, -0.6], [0, 0, 1], -0.002);
+    head.add(limb([lip(-0.125, 1.13), lip(-0.09, 1.107), lip(-0.045, 1.094), lip(0, 1.09), lip(0.045, 1.094), lip(0.09, 1.107), lip(0.125, 1.13)], [0.003, 0.006, 0.0075, 0.008, 0.0075, 0.006, 0.003], 7), '#4d2420');
+    const [tx, ty, tz] = lip(0.055, 1.095);
+    head.add(cone(0.011, 0.028, 8), '#fff8e6', { at: [tx, ty + 0.012, tz - 0.006] });
+    head.add(ball(8, 6), '#3c2a22', { at: Clay.onto(skin, [0.024, 1.158, -0.6], [0, 0, 1], -0.004), scale: [0.008, 0.006, 0.006], mirror: true });
+    head.add(limb([[0.045, 1.312, -0.235], [0.1, 1.342, -0.225], [0.165, 1.315, -0.182]], [0.006, 0.012, 0.004], 8), '#b09a30', { mirror: true });
+    // Short tufty hair, thickest along the top
+    const rand = random(33);
+    const tufts = coarse > 1 ? 52 : 230, thick = coarse > 1 ? 1.9 : 1;
+    const shades = dyed === HAIR ? [HAIR, '#c9b43c', '#ecdc6a'] : [0.9, 0.75, 1.1].map((k) => new THREE.Color(dyed).multiplyScalar(k));
+    const tip = dyed === HAIR ? '#fbf2a4' : new THREE.Color(dyed).lerp(new THREE.Color('#ffffff'), 0.3);
+    for (let i = 0; i < tufts; i++) {
+      const a = i * 2.39996, up = 1 - (i / tufts) * 0.92;
+      const side = Math.sqrt(1 - up * up);
+      const n = [Math.sin(a) * side, up, Math.cos(a) * side];
+      if (n[2] < -0.5 && up < 0.8) continue;
+      if (Math.abs(n[0]) > 0.86) continue;
+      const root = Clay.onto(skin, [n[0] * 0.6, 1.25 + n[1] * 0.6, 0.02 + n[2] * 0.6], n.map((v) => -v), -0.012);
+      const l = (0.045 + rand() * 0.035) * (0.7 + up * 0.75);
+      const lean = [(rand() - 0.5) * 0.5 + 0.22, 0.35, 0.35 + (rand() - 0.5) * 0.4];
+      const p = (t) => root.map((v, k) => v + (n[k] + lean[k] * t) * l * t);
+      head.add(limb([root, p(0.55), p(1.1)], [0.026 * thick, 0.02 * thick, 0.001], 5), shades[Math.floor(rand() * 3)], { top: tip });
+    }
+    eyes(head, { x: 0.094, y: 1.222, z: -0.187, size: 0.066, white: '#fbf8ee', iris: '#b8741c', pupil: [0.5, 0.54], lid: SKIN, lidOpen: 0.62, lidTilt: 0.0, turn: 0.26 });
+    return head;
+  };
+  const head = makeHead();
 
   const chest = new Kit();
   // Amulet: a red stone in a green frame, and a patch in the hero's colour on the back
@@ -496,7 +513,7 @@ function rang({ color }) {
   belt(hips, 0.555, 0.182, 0.92, '#7a3328');
   hips.add(ring(0.032, 0.01), BRASS, { at: [0, 0.555, -0.186], finish: 'metal' }).add(ball(12, 8), '#c8432f', { at: [0, 0.555, -0.186], scale: [0.024, 0.024, 0.012], finish: 'gloss' });
   // Two bombs hang from his belt
-  for (const [x, z] of [[0.215, 0.09], [0.225, -0.05]]) hips.add(ball(16, 12), '#3a3644', { at: [x, 0.48, z], scale: 0.055, finish: 'gloss' }).add(rod(0.018, 0.022, 0.024, 10), BRASS, { at: [x, 0.537, z], finish: 'metal' });
+  if (coarse === 1) for (const [x, z] of [[0.215, 0.09], [0.225, -0.05]]) hips.add(ball(16, 12), '#3a3644', { at: [x, 0.48, z], scale: 0.055, finish: 'gloss' }).add(rod(0.018, 0.022, 0.024, 10), BRASS, { at: [x, 0.537, z], finish: 'metal' });
 
   // Slingshot: a forked branch, bound with cord. The bands are drawn in pose().
   const weapon = new Kit()
@@ -507,7 +524,7 @@ function rang({ color }) {
     .add(ring(0.034, 0.013), DARK_LEATHER, { at: [FORK.x, 0, FORK.z + 0.05], scale: [1, 1, 1.8], mirror: true })
     .add(cone(0.02, 0.07, 6), BONE, { at: [0.055, 0, -0.12], rot: [0, 0, -Math.PI / 2], mirror: true });
 
-  return { size: 0.8, clay, geometry: bodyOf('Rang', clay), weapon, fork: FORK, ends: [0.36, 0.2], bomb: bombKit(0.13),
+  return { size: 0.8, clay, geometry: bodyOf(named('Rang', coarse), clay), weapon, fork: FORK, tufts: makeHead, ends: [0.36, 0.2], bomb: bombKit(0.13),
     rigid: { head, chest, hips, earL: new Kit().add(ring(0.03, 0.007), BRASS, { at: [-0.36, 1.175, 0.03], finish: 'metal' }), earR: new Kit() },
     lids: closedLids({ x: 0.094, y: 1.222, z: -0.187, size: 0.066, turn: 0.26 }, SKIN),
     fit: { eyes: { x: 0.094, y: 0.242, z: -0.19, size: 0.064, turn: 0.26 }, hat: { y: 0.4, z: 0.03, size: 0.24 }, neck: { y: 0.945, r: 0.155, front: -0.17 } } };
@@ -515,7 +532,7 @@ function rang({ color }) {
 
 // ---------------------------------------------------------------- Muddletop the gnome
 
-function muddletop({ color }) {
+function muddletop({ color, coarse = 1 }) {
   const SKIN = '#e9ad8a', SKIN_LIGHT = '#f6c7a4', COAT = '#2c5f68', COAT_LIGHT = '#46898c', BEARD = '#8f6d50', BEARD_LIGHT = '#d8bb98', TEAL = '#2f8076', GOLD = '#d0a03c', SILVER = '#d3dae2', CYAN = '#7ff0ff', BOOT = '#54382a';
   const S = [0.185, 0.72, 0.01], E = [0.325, 0.6, 0.04], W = [0.445, 0.48, 0.0];
   const clay = new Clay({
@@ -524,7 +541,7 @@ function muddletop({ color }) {
     legR: { at: [0.105, 0.38, 0], parent: 'hips' }, shinR: { at: [0.115, 0.23, -0.025], parent: 'legR' }, footR: { at: [0.115, 0.085, 0.015], parent: 'shinR' },
     beard1: { at: [0, 0.92, -0.2], parent: 'head' }, beard2: { at: [0, 0.76, -0.27], parent: 'beard1' },
     hat1: { at: [0, 1.38, 0.03], parent: 'head' }, hat2: { at: [-0.13, 1.5, 0.08], parent: 'hat1' }, hat3: { at: [-0.3, 1.47, 0.14], parent: 'hat2' },
-  }, 0.0178);
+  }, 0.0178, coarse);
   const blush = paintTo('#e0705a');
   const skin = clay.layer({ color: SKIN, top: SKIN_LIGHT, grain: 'skin', blend: 0.055, paint(p, n, c) {
     if (p.y < 0.8) return;
@@ -582,7 +599,7 @@ function muddletop({ color }) {
     .limb('head', [[0.05, 1.163, -0.212], [0.1, 1.183, -0.207], [0.165, 1.155, -0.16]], [0.008, 0.017, 0.005], { mirror: true });
 
   // The hat has a mesh of its own, as it makes way for one from the shop.
-  const hatClay = new Clay({}, 0.019);
+  const hatClay = new Clay({}, 0.019, coarse);
   Object.assign(hatClay, { bones: clay.bones, names: clay.names });
   const gold = new THREE.Color(GOLD), teal = new THREE.Color(TEAL), rust = new THREE.Color('#b85c2e'), plum = new THREE.Color('#5e3446');
   const hat = hatClay.layer({ color: TEAL, grain: 'cloth', blend: 0.03, paint(p, n, c) {
@@ -651,7 +668,7 @@ function muddletop({ color }) {
   }
   map.add(ball(8, 6), '#c8432f', { at: [0.09, 0.09, 0], scale: [0.018, 0.018, 0.01] });
 
-  return { size: 0.78, clay, geometry: bodyOf('Muddletop', clay), hatGeometry: bodyOf('Muddletop hat', hatClay), hatRigid: { head: hatKit, hat3: berry }, weapon, map, dome: color, ends: [0.98, 0.56],
+  return { size: 0.78, clay, geometry: bodyOf(named('Muddletop', coarse), clay), hatGeometry: bodyOf(named('Muddletop hat', coarse), hatClay), hatRigid: { head: hatKit, hat3: berry }, weapon, map, dome: color, ends: [0.98, 0.56],
     rigid: { head, chest, hips, beard2: tip },
     lids: closedLids({ x: 0.088, y: 1.082, z: -0.168, size: 0.062, turn: 0.24 }, SKIN),
     fit: { eyes: { x: 0.088, y: 0.262, z: -0.175, size: 0.06, turn: 0.24 }, hat: { y: 0.385, z: 0.02, size: 0.225 }, neck: { y: 0.8, r: 0.17, front: -0.33 } } };

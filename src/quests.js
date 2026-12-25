@@ -1,14 +1,14 @@
 // Quests: some villagers ask for a few monsters in one biome and pay in gold. Rules only, no drawing.
 // Everyone works on the same quests, and everyone gets the full pay.
 
-export const BIOME_SIGNS = { forest: '🌳', snow: '❄️', volcano: '🌋' };
+export const BIOME_SIGNS = { forest: '🌳', snow: '❄️', volcano: '🌋', crystal: '💎' };
 const COUNT_SIGNS = ['0️⃣', '1️⃣', '2️⃣', '3️⃣'];
-const PAY = { forest: 10, snow: 15, volcano: 20 }; // gold per monster
+const PAY = { forest: 10, snow: 15, volcano: 20, crystal: 25 }; // gold per monster
 const REST = 12; // seconds until someone has a new quest
 
 /** state: open (ask for it), active, ready (go back for the gold) or resting. giver: number of the villager. */
 export function createQuests(random = Math.random) {
-  return [[0, 'forest'], [2, 'snow'], [5, 'volcano']].map(([giver, biome]) => renew({ giver, biome, rest: 0 }, random));
+  return [[0, 'forest'], [2, 'snow'], [5, 'volcano'], [10, 'crystal']].map(([giver, biome]) => renew({ giver, biome, rest: 0 }, random));
 }
 
 function renew(quest, random) {
@@ -60,16 +60,31 @@ export function wordsOf({ state, biome, need, done }) {
   return null;
 }
 
+// The way to a goal. via: where to walk now. beam: where the light stands, at the goal or at the cave opening before it.
+function wayTo(hero, goal, land) {
+  const below = land.under(hero.x, hero.y, hero.z), deep = land.under(goal.x, goal.y, goal.z);
+  const straight = Math.hypot(goal.x - hero.x, goal.z - hero.z);
+  if (below && deep) return { via: land.caves.next(hero, goal), beam: goal, dist: straight };
+  if (below === deep) return { via: goal, beam: goal, dist: straight };
+  const outer = below ? goal : hero;
+  // From the hills, first to the front of the opening and not to its roof.
+  const doors = land.caves.mouths.map((m) => ({ x: m.x - m.dx * 4.5, y: m.y, z: m.z - m.dz * 4.5 }));
+  const total = (d) => Math.hypot(d.x - hero.x, d.z - hero.z) + Math.hypot(d.x - goal.x, d.z - goal.z);
+  const door = doors.reduce((a, b) => (total(b) < total(a) ? b : a));
+  const close = Math.hypot(outer.x - door.x, outer.z - door.z) < 3;
+  return { via: below ? (Math.hypot(door.x - hero.x, door.z - hero.z) < 3 ? goal : land.caves.next(hero, door)) : door, beam: close && below ? goal : door, dist: total(door) };
+}
+
 /** Where a hero should go now: the closest wanted monster, or a villager who owes gold. Null without a quest. */
 export function goalOf(quests, hero, fighters, land) {
   const villagers = fighters.filter((f) => f.kind === 'villager');
   let goal = null;
   let best = Infinity;
   const offer = (at, quest) => {
-    const dist = Math.hypot(at.x - hero.x, at.z - hero.z);
-    if (dist < best) {
-      best = dist;
-      goal = { x: at.x, y: at.y, z: at.z, dist, quest };
+    const way = wayTo(hero, at, land);
+    if (way.dist < best) {
+      best = way.dist;
+      goal = { x: at.x, y: at.y, z: at.z, ...way, quest };
     }
   };
   for (const quest of quests) {
@@ -80,8 +95,8 @@ export function goalOf(quests, hero, fighters, land) {
     // All of them are heaps right now. They only get up with nobody close, so wait at the campfire.
     if (!wanted.length) {
       const home = land.monsters.find((m) => m.biome === quest.biome);
-      const camp = land.camps.slice(1).reduce((a, b) => (Math.hypot(a.x - home.x, a.z - home.z) < Math.hypot(b.x - home.x, b.z - home.z) ? a : b));
-      offer({ x: camp.x, y: land.height(camp.x, camp.z), z: camp.z }, quest);
+      const camp = land.camps.slice(1).filter((c) => Boolean(c.under) === Boolean(home.under)).reduce((a, b) => (Math.hypot(a.x - home.x, a.z - home.z) < Math.hypot(b.x - home.x, b.z - home.z) ? a : b));
+      offer({ x: camp.x, y: land.height(camp.x, camp.z, camp.under), z: camp.z }, quest);
     }
   }
   return goal;
