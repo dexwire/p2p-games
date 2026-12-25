@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createLand } from '../src/land.js';
+import { createLand, placeAt } from '../src/land.js';
 import { createWorld, createFighter, step } from '../src/sim.js';
-import { createQuests, goalOf, payOf, stepQuests, talkTo, wordsOf } from '../src/quests.js';
+import { createQuests, gather, goalOf, payOf, stepQuests, talkTo, wordsOf } from '../src/quests.js';
 import { ITEMS } from '../src/cosmetics.js';
 import { choose } from '../src/wallet.js';
 import { MUSIC_PITCH, RATE, SOUNDS, makeSound } from '../src/sounds.js';
@@ -30,10 +30,11 @@ test('a quest counts monsters of its own biome, then pays once', () => {
   assert.equal(quest.need, 1);
 });
 
-test('every quest asks for one to three monsters, and says so in four emoji at most', () => {
+test('every quest asks for one to three monsters or two to four things, and says so in four emoji at most', () => {
   for (let i = 0; i < 200; i++) {
     for (const quest of createQuests()) {
-      assert.ok(quest.need >= 1 && quest.need <= 3);
+      const least = quest.thing ? 2 : 1;
+      assert.ok(quest.need >= least && quest.need <= least + 2);
       for (const state of ['open', 'active', 'ready']) {
         const words = wordsOf({ ...quest, state });
         assert.ok(words.split(' ').length <= 4);
@@ -50,7 +51,7 @@ test('the guide points at living monsters, then a camp, then the villager with t
   world.fighters.push(hero);
   const quests = createQuests(most);
   assert.equal(goalOf(quests, hero, world.fighters, land), null);
-  for (const quest of quests) {
+  for (const quest of quests.filter((q) => !q.thing)) {
     assert.equal(world.fighters.filter((f) => f.kind === 'rock' && f.biome === quest.biome).length >= 3, true);
     talkTo(quest);
     const goal = goalOf(quests, hero, world.fighters, land);
@@ -67,6 +68,44 @@ test('the guide points at living monsters, then a camp, then the villager with t
     assert.deepEqual([pay.x, pay.z], [giver.x, giver.z]);
     quest.state = 'open';
   }
+});
+
+test('things to gather lie in their own biome, apart from each other, and the arrow leads there', () => {
+  const land = createLand();
+  const world = createWorld(land);
+  for (let round = 0; round < 40; round++) {
+    const quests = createQuests();
+    const hero = createFighter('player', land.spawns[0], 0);
+    for (const quest of quests.filter((q) => q.thing)) {
+      talkTo(quest);
+      assert.deepEqual(gather(quests, [hero], land), []);
+      assert.equal(quest.items.length, quest.need);
+      for (const { x, y, z } of quest.items) {
+        const below = quest.biome === 'crystal';
+        assert.equal(land.under(x, y, z), below);
+        assert.equal(placeAt(x, z, below ? land.caves : null), quest.biome);
+        assert.ok(!land.solid(x, y + 0.7, z, 0.5) && !land.lava(x, y, z));
+      }
+      const [a, b] = quest.items;
+      assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 4);
+      for (let left = quest.need; left > 0; left--) {
+        assert.equal(quest.state, 'active');
+        const goal = goalOf(quests, hero, world.fighters, land);
+        Object.assign(hero, { x: goal.x, y: goal.y, z: goal.z });
+        assert.equal(gather(quests, [hero], land).length, 1);
+      }
+      assert.equal(quest.state, 'ready');
+      assert.ok(payOf(quest) >= 10);
+      assert.equal(talkTo(quest), 'pay');
+    }
+  }
+});
+
+test('goblins, kobolds and gnomes all have quests', () => {
+  const { villagers } = createLand();
+  const count = {};
+  for (const { giver } of createQuests()) count[villagers[giver].folk] = (count[villagers[giver].folk] ?? 0) + 1;
+  assert.deepEqual(count, { goblin: 3, kobold: 3, gnome: 3 });
 });
 
 test('the shopkeeper stays at the stall', () => {

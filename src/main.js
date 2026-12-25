@@ -6,8 +6,9 @@ import { pollInputs } from './input.js';
 import { createChaseCamera, createFighterView, createRenderer, createStage } from './scene.js';
 import { HEROES, PLAYER_COLORS } from './heroes.js';
 import { splitScreen } from './layout.js';
-import { BIOME_SIGNS, createQuests, goalOf, payOf, stepQuests, talkTo, wordsOf } from './quests.js';
+import { BIOME_SIGNS, createQuests, gather, goalOf, payOf, signOf, stepQuests, talkTo, wordsOf } from './quests.js';
 import { createGuide, createSign } from './guide.js';
+import { createPickups } from './pickups.js';
 import { createShop } from './shop.js';
 import { saveWallets, walletOf } from './wallet.js';
 import { createAudio } from './audio.js';
@@ -26,6 +27,7 @@ const villagers = world.fighters.filter((f) => f.kind === 'villager');
 const villagerViews = villagers.map((f) => views[world.fighters.indexOf(f)]);
 const shopkeeper = villagers.find((f) => f.spawn.stays);
 const quests = createQuests();
+const pickups = createPickups(scene, land);
 const signs = villagers.map(() => createSign(scene));
 const audio = createAudio(document.querySelector('#sound'), land);
 
@@ -256,6 +258,11 @@ function update(dt, seconds) {
   }
 
   for (const _ of stepQuests(quests, world.events, dt)) audio.ui('ready');
+  for (const item of gather(quests, players.map((p) => p.fighter), land)) {
+    effects.pay(item);
+    audio.ui(item.quest.state === 'ready' ? 'ready' : 'pickup');
+  }
+  pickups.update(quests, seconds);
   for (const event of world.events) {
     effects.play(event);
     audio.play(event);
@@ -288,7 +295,8 @@ function update(dt, seconds) {
     villagerViews[quest.giver].say(wordsOf(quest));
     if (sign) marks.push({ x: giver.x, z: giver.z, sign });
     if (quest.state !== 'active') continue;
-    for (const f of world.fighters) if (f.biome === quest.biome && f.down === 0) marks.push({ x: f.x, z: f.z, sign: '🗿' });
+    quest.items?.forEach((item) => marks.push({ x: item.x, z: item.z, sign: signOf(quest) }));
+    if (!quest.thing) for (const f of world.fighters) if (f.biome === quest.biome && f.down === 0) marks.push({ x: f.x, z: f.z, sign: '🗿' });
   }
   minimap.update(players, marks);
   for (const p of players) {
@@ -309,7 +317,7 @@ function updateHud({ fighter: f, hud, wallet }, input) {
   const gold = `💰 ${wallet.gold}`;
   if (hud.gold.textContent !== gold) hud.gold.textContent = gold;
   const list = quests.filter((q) => q.state === 'active' || q.state === 'ready')
-    .map((q) => (q.state === 'ready' ? `${BIOME_SIGNS[q.biome]} ✅ 💰` : `${BIOME_SIGNS[q.biome]} 🗿 ${q.done}/${q.need}`));
+    .map((q) => (q.state === 'ready' ? `${BIOME_SIGNS[q.biome]} ${signOf(q)} ✅ 💰` : `${BIOME_SIGNS[q.biome]} ${signOf(q)} ${q.done}/${q.need}`));
   if (hud.quests.dataset.list !== list.join()) {
     hud.quests.dataset.list = list.join();
     hud.quests.replaceChildren(...list.map((text) => Object.assign(document.createElement('span'), { textContent: text })));

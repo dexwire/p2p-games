@@ -28,7 +28,19 @@ A hero who runs out of hearts wakes up at the closest campfire.
 
 ## Quests, gold and the shop
 
-Three goblins have a ❗ over their head: one for the forest, one for the mountain and one for the volcano. A kobold in the colony has one for the crystal cavern. Walk up and press X to take their quest: 1 to 3 rock monsters in that place. Everyone works on the same quests. A golden arrow by each hero and a beam of light show the way to the closest goal, through the caves if need be, and the map shows the monsters. When it is done, the arrow leads back to the villager. Press X there, and every player gets the full pay: 10 gold for each forest monster, 15 in the snow, 20 at the volcano and 25 in the crystal cavern.
+Nine villagers have a ❗ over their head. Walk up and press X to take their quest. There are two kinds: beat 1 to 3 rock monsters in one place, or gather 2 to 4 things that lie around there, by walking into them.
+
+| Who | Quest | Gold for each |
+| --- | --- | --- |
+| Goblins, in the village | Monsters in the forest, the snow and at the volcano | 10, 15, 20 |
+| Kobolds, in the colony | Monsters in the crystal cavern | 25 |
+| | Fire stones from the volcano 🔥 | 9 |
+| | Lost rings in the crystal cavern 💍 | 11 |
+| Gnomes, at the oak | Mushrooms in the forest 🍄 | 5 |
+| | Herbs from the snow 🌿 | 7 |
+| | Monsters in the forest | 10 |
+
+ Everyone works on the same quests. A golden arrow by each hero and a beam of light show the way to the closest goal, through the caves or up the stairs of the oak if need be, and the map shows the monsters and things. When it is done, the arrow leads back to the villager. Press X there, and every player gets the full pay.
 
 The tailor by the purple and yellow stall (🛍️) sells hats, glasses, neckwear and trails. Press X, choose with left and right, and press A to buy, put on or take off. B leaves. The others can play on meanwhile. Gold and clothes belong to the player number, fit every hero, and stay saved in the browser on that device.
 
@@ -72,6 +84,7 @@ The game lowers its sharpness by itself when a device can't keep up.
 - `src/environment.js`, `src/props.js`, `src/effects.js`: the ground, trees, houses, light, weather, dust and sparks.
 - `src/underground.js`: draws the caves and the light in them. `src/dwellings.js`: goblin huts, kobold burrows, the gnomes' oak, crystals and cave openings.
 - `src/minimap.js`: the small round map.
+- `src/pickups.js`: the things to gather.
 - `src/shots.js`: stones, magic balls and bombs in flight.
 - `src/quests.js`: what the villagers ask for, the pay, and where to go next. No drawing.
 - `src/guide.js`: the arrow, the beam and the signs over villagers.
