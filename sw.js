@@ -2,7 +2,7 @@
 // Bump the number when FILES changes. The prefix keeps this apart from other sites on the same origin.
 const PREFIX = 'adventure-valley-';
 const OLD = 'bonk-buddies-'; // what the game was called before
-const CACHE = `${PREFIX}5`;
+const CACHE = `${PREFIX}6`;
 const FILES = [
   './', './index.html', './style.css', './manifest.webmanifest',
   './src/main.js', './src/sim.js', './src/input.js', './src/scene.js', './src/layout.js',

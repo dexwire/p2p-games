@@ -198,7 +198,7 @@ test('every hero has a three-part combo that ends in a stronger finisher', () =>
       if (seen.length <= 3) hits[p.combo] = (hits[p.combo] ?? 0) + before - target.hearts;
     }
     assert.deepEqual(seen.slice(0, 3), [0, 1, 2]);
-    assert.deepEqual(hits, COMBOS[hero].map((swing) => swing.hurts * (swing.fan?.length ?? 1)));
+    assert.deepEqual(hits, [1, 1, 2]);
   }
 });
 
@@ -255,7 +255,7 @@ test('shots ignore monsters behind the hero and never hurt friends', () => {
 
 test('Sledge calls lightning that strikes monsters all around him and dazes them, once per rest', () => {
   const p = player(5, 13, 0, SLEDGE);
-  const near = [rock(5, 9.5), rock(8.5, 15), rock(3, 16)], far = rock(5, 4);
+  const near = [rock(5, 9.5), rock(8.2, 14.5), rock(3, 16)], far = rock(5, 4);
   const all = [p, ...near, far];
   for (const r of near) r.stun = 0.1;
   run(all, [{ block: true }], 0.45);
@@ -291,7 +291,7 @@ test('changing hero in the middle of a throw does not set off the other one', ()
 test('a bomb flies in an arc and hurts every monster near the blast', () => {
   const [p, a, b, far] = [player(9, 9, 0, RANG), rock(9, 0), rock(11.5, 0), rock(9, -9)];
   run([p, a, b, far], [{ block: true }], BOMB.flight + 0.3);
-  assert.deepEqual([a, b, far].map((r) => r.hearts), [3, 3, 6]);
+  assert.deepEqual([a, b, far].map((r) => r.hearts), [4, 4, 6]);
   // Holding the button does not throw another.
   assert.equal(p.hearts, STATS.player.hearts);
 });
@@ -316,6 +316,9 @@ test('Blinx dashes through a monster and cuts it once', () => {
   run([p, r], [{ block: true }], DASH.time);
   assert.ok(p.z < 5);
   assert.equal(r.hearts, STATS.rock.hearts - DASH.hurts);
+  r.stun = 9;
+  run([p, r], [{}], 2);
+  assert.equal(r.hearts, STATS.rock.hearts - 2, 'the burn is the rest of it');
   assert.equal(p.hearts, STATS.player.hearts);
 });
 
@@ -340,18 +343,24 @@ test('fire can finish off a monster, once', () => {
   assert.equal(world.events.filter((e) => e.type === 'down').length, 1);
 });
 
-test('holding the dome for three seconds sets off a blast around Muddletop, letting go starts over', () => {
+test('holding the dome sets off a blast around Muddletop, letting go starts over', () => {
   const p = player(5, 13, 0, MUDDLETOP);
-  const near = [rock(5, 9.5), rock(8.5, 15)], far = rock(5, 4), friend = player(4, 13);
+  const near = [rock(5, 9.5), rock(8.2, 14.5)], far = rock(5, 4), friend = player(4, 13);
   const all = [p, ...near, far, friend];
   for (const r of [...near, far]) r.stun = 99;
-  run(all, [{ block: true }], NOVA.hold - 0.2);
+  run(all, [{ block: true }], NOVA.hold - 0.1);
   run(all, [{}], 0.1);
-  run(all, [{ block: true }], NOVA.hold - 0.2);
+  run(all, [{ block: true }], NOVA.hold - 0.1);
   assert.equal(near[0].hearts, STATS.rock.hearts);
-  run(all, [{ block: true }], 0.3);
+  run(all, [{ block: true }], 0.2);
   for (const r of near) assert.equal(r.hearts, STATS.rock.hearts - NOVA.hurts);
   assert.deepEqual([far.hearts, friend.hearts, p.blocking], [STATS.rock.hearts, STATS.player.hearts, true]);
+  run(all, [{}], 0.1);
+  run(all, [{ block: true }], NOVA.hold + 0.1);
+  assert.equal(near[0].hearts, STATS.rock.hearts - NOVA.hurts, 'has to rest, also after letting go');
+  Object.assign(near[0], { x: 5, z: 10 }); // it was pushed away
+  run(all, [{ block: true }], NOVA.rest - NOVA.hold);
+  assert.equal(near[0].hearts, STATS.rock.hearts - 2 * NOVA.hurts);
 });
 
 test('Sledge flies high on the second jump and comes down slowly; a third press folds the wings', () => {
@@ -482,4 +491,18 @@ test('monsters leave a hero in the village alone and cannot walk in', () => {
   run([monster, p], [{}, { block: true }], 6, real);
   assert.ok(Math.hypot(monster.x, monster.z) >= r + 1);
   assert.equal(p.hearts, STATS.player.hearts);
+});
+
+test('the third attack and every special take two hearts, a normal hit takes one', () => {
+  for (let hero = 0; hero < 4; hero++) {
+    const hearts = (input, combo) => {
+      const p = player(9, 9, 0, hero), r = Object.assign(rock(9, hero < 2 ? 6.7 : 4.5), { hearts: 20, stun: 99 });
+      if (hero === MUDDLETOP && input.block) r.z = 6.7;
+      if (combo) Object.assign(p, { combo: 1, comboTime: 1 });
+      const world = { fighters: [p, r], events: [], shots: [], land: field };
+      for (let t = 0; t < 180; t++) step(world, new Map([[p, { ...idle, attack: Boolean(input.attack) && t === 0, block: Boolean(input.block) && t < 70 }]]), 1 / 60);
+      return 20 - r.hearts;
+    };
+    assert.deepEqual([hearts({ attack: true }), hearts({ attack: true }, true), hearts({ block: true })], [1, 2, 2], `hero ${hero}`);
+  }
 });

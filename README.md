@@ -7,9 +7,9 @@ A simple third-person splitscreen game for kids, for 1 to 4 players on one scree
 | Blinx the kobold | Jump, double jump | Longsword, ends in a spin | Dash attack that cuts everything on the way and ends in a whirl of fire. Monsters around him go on burning for a moment |
 | Sledge the owlin | Jump. Again in the air: fly up high and glide down. A third press folds the wings | Warhammer, ends in lightning | Purple lightning that strikes everything around him. In the air, it strikes the ground below him |
 | Rang the goblin | Dash roll | Slingshot that aims itself, ends with three stones | Lobbed bomb |
-| Muddletop the gnome | Dash roll | Magic balls that find their target, ends with four | Magic dome that blocks all sides (hold). After three seconds it bursts and hits everything around him, and loads again |
+| Muddletop the gnome | Dash roll | Magic balls that find their target, ends with four | Magic dome that blocks all sides (hold). Held for a second, it bursts and hits everything around him, and loads again |
 
-Tapping the left button runs through three attacks, and the third is the strongest. The slingshot, magic and bomb go for the monster the hero is facing. Rolls go where the stick points, and nothing can hurt a hero during a roll, a dash or the whirl after it.
+Tapping the left button runs through three attacks, and the third does double damage: two hearts instead of one. So does every move on the right button. The slingshot, magic and bomb go for the monster the hero is facing. Rolls go where the stick points, and nothing can hurt a hero during a roll, a dash or the whirl after it.
 
 The top button switches hero. Several players can play the same one: each player keeps their own colour, shown as a ring on the ground, on the name tag and on the map. Players can't hurt each other.
 
@@ -39,7 +39,7 @@ Walls of light stand around the closed sections, and the round map shows them da
 - **Emberden**, the kobold colony in the cavern next door, a safe place with a campfire. It has two small tunnels of its own to the meadow, and a passage straight to the crystals.
 - **Moonfeather Isle**, a floating island high over the open field in the south, where the owls live. There are two ways up: walk into the **whirlwind** in the field, or climb into the **balloon** in the goblin village with the left button. The balloon waits a moment so that others can climb in, holds all four, and comes back when someone waits at its landing place. To get down, jump off the edge (falling does not hurt) or take the balloon.
 
-Heroes can stand on the roofs of the goblin huts, the kobold burrows and the owl houses. A double jump is enough for a goblin roof. The big **drums** beside the huts and owl houses throw anyone up there, also those who roll instead of jumping.
+Heroes can stand on the roofs of the goblin huts, the kobold burrows and the owl houses. A double jump is enough for a goblin roof. The big **drums** beside the huts and owl houses throw anyone up there, also those who roll instead of jumping. The one beside the **windmill** throws them higher, onto its roof. Steps lead up to the rim of the **well**, and heroes can stand in its water. There the bottom button is a jump for everyone.
 
 The round map shows the whirlwind, the balloon, and the tunnels and caverns through the hills.
 

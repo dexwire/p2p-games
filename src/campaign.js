@@ -15,7 +15,7 @@ const [BLINX, SLEDGE, RANG, MUDDLETOP] = [0, 1, 2, 3];
 export const CHAPTERS = [
   {
     hero: MUDDLETOP, opens: ['field', 'forest'], signs: '🌼 🌳', picture: 'nova',
-    start: { x: 6, z: 57, yaw: 0.35 }, lessons: ['walk', 'roll', 'shield', 'nova', 'magic'], practice: { x: 9, z: 45, yaw: Math.PI, calm: true },
+    start: { x: 6, z: 57, yaw: 0.35 }, lessons: ['walk', 'roll', 'nova', 'magic'], practice: { x: 9, z: 45, yaw: Math.PI, calm: true },
     tasks: [[14, 'forest', 'mushroom', 3], [14, 'forest', null, 1]],
   },
   {
@@ -47,7 +47,6 @@ export const LESSONS = {
   sling: { button: 'attack', sign: '🎯', need: 3, on: 'shoot' },
   sword: { button: 'attack', sign: '⚔️', need: 3, on: 'swing' },
   hammer: { button: 'attack', sign: '🔨', need: 3, on: 'swing' },
-  shield: { button: 'block', hold: true, sign: '🛡️', need: 1.2, dots: 3 },
   nova: { button: 'block', hold: true, charge: true, sign: '🛡️ 💥', need: NOVA.hold, dots: 3, on: 'nova' },
   storm: { button: 'block', sign: '⚡', need: 2, on: 'storm' },
   skystorm: { button: 'block', flying: true, sign: '🦉 ⚡', need: 1, on: 'storm' },
@@ -65,7 +64,6 @@ export function learn(lessons, f, events, dt) {
   if (!lesson) return false;
   if (lesson.charge) lessons.done = events.some((e) => e.type === lesson.on && e.fighter === f) ? lesson.need : Math.min(f.charge, lesson.need * 0.99);
   else if (lesson.on) lessons.done += events.filter((e) => e.type === lesson.on && (lesson.on === 'hit' ? e.by : e.fighter) === f && (!lesson.flying || e.high)).length;
-  else if (lesson.hold) lessons.done += f.blocking ? dt : 0;
   else lessons.done += f.grounded ? Math.abs(f.speed) * dt : 0;
   if (lessons.done < lesson.need) return false;
   lessons.at++;

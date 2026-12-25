@@ -166,6 +166,7 @@ export function createAudio(button, land) {
     else if (type === 'land') sound('land', event, { pitch: kind === 'rock' ? 0.6 : 1 });
     else if (type === 'roll' || type === 'dash' || type === 'throw' || type === 'boom' || type === 'slam' || type === 'burn' || type === 'change' || type === 'call' || type === 'storm' || type === 'blaze' || type === 'singe' || type === 'nova') sound(type, event);
     else if (type === 'charge') sound('charge', event, { pitch: event.count === 1 ? 1 : 1.26, spread: 0 });
+    else if (type === 'splash') sound('splash', event, { gain: event.size });
     else if (type === 'whirl') sound('whirl', event, { wet: 0.3 });
     else if (type === 'lift' || type === 'board') sound('burner', event);
     else if (type === 'dock') sound('land', event);
@@ -207,6 +208,10 @@ export function createAudio(button, land) {
       foot.walked = 0;
       if (f.kind === 'rock') {
         sound('stepMonster', f);
+        continue;
+      }
+      if (f.wading) {
+        sound('splash', f, { gain: 0.3, pitch: 1.3, spread: 0.15 });
         continue;
       }
       const { snow, volcano } = biomes(f.x, f.z);

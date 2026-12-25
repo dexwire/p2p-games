@@ -72,7 +72,7 @@ export const SCENES = {
   blinx: {
     length: 9.5, where: 'cave',
     cast: {
-      blinx: { hero: BLINX, at: [32.6, -20.7, EAST] }, giant: { rock: 'crystal', at: [38.2, -20.9, WEST], hearts: 9 },
+      blinx: { hero: BLINX, at: [32.6, -20.7, EAST] }, giant: { rock: 'crystal', at: [38.2, -20.9, WEST], hearts: 6 },
       rang: { hero: RANG, at: [36.6, -10.5, NORTH], hidden: true }, muddletop: { hero: MUDDLETOP, at: [37.2, -8.5, NORTH], hidden: true },
     },
     shots: [
@@ -92,7 +92,7 @@ export const SCENES = {
   sledge: {
     length: 9.5, where: 'hills',
     cast: {
-      sledge: { hero: SLEDGE, at: [76, 19, 1.4, 5] }, giant: { rock: 'volcano', at: [59, 20.8, 0.9], hearts: 3 },
+      sledge: { hero: SLEDGE, at: [76, 19, 1.4, 5] }, giant: { rock: 'volcano', at: [59, 20.8, 0.9], hearts: 2 },
       blinx: { hero: BLINX, at: [4, 7.6, EAST] }, rang: { hero: RANG, at: [5.4, 12.6, EAST] }, muddletop: { hero: MUDDLETOP, at: [3.2, 10, EAST] },
     },
     shots: [
@@ -122,7 +122,7 @@ export const SCENES = {
     cues: [
       [0, null, 'open'], [0.1, 'muddletop', 'fly', [14.4, 0, 62], 1.1, 9], [0.4, 'rang', 'fly', [11, 0, 62.4], 1.2, 9], [0.8, 'blinx', 'fly', [9.4, 0, 61.8], 1.2, 9], [0.9, 'sledge', 'glide', [12.7, 0, 62.5], 1.9, 2],
       [2.9, 'blinx', 'face', [12, 54]], [2.95, 'sledge', 'face', [12, 54]], [3, 'rang', 'face', [12, 54]], [3.05, 'muddletop', 'face', [12, 54]],
-      [3.7, null, 'sound', 'pay'], [3.7, null, 'gold', [9.6, 2, 62.6]], [3.9, 'blinx', 'jump'], [4, 'rang', 'say', '🎉', 1.6], [4.1, null, 'gold', [14.4, 2, 62.6]], [4.2, 'sledge', 'jump'], [4, 'muddletop', 'block', 3.2], [4.5, 'sledge', 'say', '❤️', 1.7], [4.6, 'rang', 'jump'], [4.7, null, 'gold', [12, 2.6, 63]], [4.8, null, 'sound', 'pay'],
+      [3.7, null, 'sound', 'pay'], [3.7, null, 'gold', [9.6, 2, 62.6]], [3.9, 'blinx', 'jump'], [4, 'rang', 'say', '🎉', 1.6], [4.1, null, 'gold', [14.4, 2, 62.6]], [4.2, 'sledge', 'jump'], [6, 'muddletop', 'block', 1.2], [4.5, 'sledge', 'say', '❤️', 1.7], [4.6, 'rang', 'jump'], [4.7, null, 'gold', [12, 2.6, 63]], [4.8, null, 'sound', 'pay'],
       [5.1, 'blinx', 'attack'], [5.4, 'blinx', 'attack'], [5.7, 'blinx', 'attack'], [5.7, 'rang', 'jump'], [5.6, 'sledge', 'special'],
       [6.9, null, 'gold', [8, 4, 62]], [6.9, null, 'sound', 'ready'], [7.2, 'blinx', 'jump'], [7.4, null, 'gold', [16, 4, 62]], [7.7, 'muddletop', 'jump'], [7.8, 'rang', 'jump'], [7.9, null, 'gold', [12, 5, 61]], [7.9, null, 'sound', 'pay'], [8.1, 'sledge', 'jump'], [8.4, 'blinx', 'jump'], [8.6, 'muddletop', 'jump'],
     ],

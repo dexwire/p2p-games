@@ -11,6 +11,7 @@ export const TUNING = {
   tauntRange: 14, // how far away a block can draw a monster
   tauntTime: 4, // seconds it stays interested after the block ends
   blockMoveScale: 0.35,
+  wadeMoveScale: 0.4,
 };
 
 // reach is measured from the attacker's centre to the edge of the target.
@@ -42,19 +43,20 @@ export const MOVES = [
   { a: 'roll', b: 'bomb' }, // Rang
   { a: 'roll', b: 'block' }, // Muddletop
 ];
+// Every special takes two hearts from a monster, twice as much as a normal hit.
 // Nothing can hurt a hero during a roll or a dash. rest: seconds until the next one, for a roll from its end, for the others from the press.
 export const ROLL = { time: 0.42, speed: 13, rest: 0.12 };
-export const DASH = { time: 0.26, speed: 26, rest: 1.2, reach: 1, hurts: 2, push: 2 };
-// Blinx's dash ends in a whirl of fire. strike: seconds until the flames reach everyone around him. Those burn on:
-// every so many seconds, so many times, one more heart. Nothing can hurt him during it either.
-export const SPIN = { time: 0.46, strike: 0.1, blast: 3.4, hurts: 1, push: 2 };
-export const FIRE = { every: 0.8, times: 2 };
-export const BOMB = { rest: 1.4, throwTime: 0.16, range: 11, flight: 0.85, gravity: 20, blast: 3, hurts: 3, push: 4 };
+export const DASH = { time: 0.26, speed: 26, rest: 1.2, reach: 1, hurts: 1, push: 2 };
+// Blinx's dash ends in a whirl of fire. strike: seconds until the flames reach everyone around him. Whoever is cut or
+// caught burns on: every so many seconds, so many times, one more heart. Nothing can hurt him during it either.
+export const SPIN = { time: 0.46, strike: 0.1, blast: 2.4, hurts: 1, push: 2 };
+export const FIRE = { every: 0.8, times: 1 };
+export const BOMB = { rest: 1.4, throwTime: 0.16, range: 11, flight: 0.85, gravity: 20, blast: 3, hurts: 2, push: 4 };
 // Lightning from the sky, all around Sledge, or on the ground below him while he is in the air.
 // daze: seconds that a monster needs to get over it.
-export const STORM = { rest: 1.8, throwTime: 0.3, blast: 4.2, hurts: 3, push: 2, daze: 1 };
-// Holding the dome this many seconds sets off a blast of magic all around Muddletop, and again after as many more.
-export const NOVA = { hold: 3, blast: 4.4, hurts: 3, push: 4, daze: 1 };
+export const STORM = { rest: 1.8, throwTime: 0.3, blast: 3, hurts: 2, push: 2, daze: 1 };
+// Holding the dome this many seconds sets off a blast of magic all around Muddletop. rest: seconds from one to the next.
+export const NOVA = { hold: 0.9, rest: 1.8, blast: 3, hurts: 2, push: 4, daze: 1 };
 const THROWN = { bomb: BOMB, storm: STORM };
 
 // Things that fly. turn: how sharply they bend towards their target.
@@ -64,9 +66,9 @@ export const SHOTS = {
 };
 
 // Each hero's three swings. Pressing attack again in time leads to the next one.
-// The third is the finisher: slower, stronger, and different for everyone.
+// The third is the finisher: slower, different for everyone, and takes two hearts instead of one.
 // hurts: hearts taken. lunge: push forward. push: how hard the target is thrown. 
-// shot: what flies out instead, and hurts counts for each. fan: directions they leave in, in radians to the side.
+// shot: what flies out instead, and hurts counts for each. most: hearts that all of them together can take from one monster. fan: directions they leave in, in radians to the side.
 const swipe = { windup: 0.12, active: 0.16, recover: 0.18, reach: 1.7, arc: 0.2, hurts: 1, lunge: 4, push: 1 };
 const heavy = { ...swipe, windup: 0.2, active: 0.18, recover: 0.2, reach: 1.9 };
 const sling = { shot: 'stone', windup: 0.14, active: 0.1, recover: 0.12, hurts: 1, lunge: 0, fan: [0] };
@@ -75,11 +77,11 @@ export const COMBOS = [
   // Blinx spins and hits everything around him.
   [swipe, swipe, { ...swipe, windup: 0.12, active: 0.3, recover: 0.28, reach: 2.1, arc: -1, hurts: 2, lunge: 6, push: 2 }],
   // Sledge brings the hammer down with a burst of lightning.
-  [heavy, heavy, { ...swipe, windup: 0.4, active: 0.14, recover: 0.42, reach: 2.7, arc: -0.2, hurts: 3, lunge: 5, push: 3 }],
+  [heavy, heavy, { ...swipe, windup: 0.4, active: 0.14, recover: 0.42, reach: 2.7, arc: -0.2, hurts: 2, lunge: 5, push: 3 }],
   // Rang's slingshot. The third pull is longer and sends three stones.
-  [sling, sling, { ...sling, windup: 0.26, recover: 0.24, fan: [-0.35, 0, 0.35] }],
+  [sling, sling, { ...sling, windup: 0.26, recover: 0.24, most: 2, fan: [-0.35, 0, 0.35] }],
   // Muddletop's magic balls. The third time, four of them swirl out.
-  [cast, cast, { ...cast, windup: 0.28, recover: 0.3, fan: [-1.3, -0.5, 0.5, 1.3] }],
+  [cast, cast, { ...cast, windup: 0.28, recover: 0.3, most: 2, fan: [-1.3, -0.5, 0.5, 1.3] }],
 ];
 // When a blow lands, both sides stand still for a moment, which makes it feel heavy. By hearts taken.
 const FREEZE = [0, 0.055, 0.1, 0.14];
@@ -125,9 +127,10 @@ export function createFighter(kind, spawn, hero = 0) {
     dash: 0, // seconds left of a roll or dash
     dashX: 0, dashZ: 0, dashRest: 0,
     spin: 0, // seconds left of the whirl of fire
-    charge: 0, // seconds the dome has been up, or since its last blast
+    charge: 0, // seconds the dome has been loading
+    wading: false,
     fire: null, // a monster that burns: { by, times: still to come, next: seconds until then }
-    special: Infinity, // seconds since B was last used for a dash, a bomb or lightning
+    special: Infinity, // seconds since B was last used for a dash, a bomb or lightning, or since the dome burst
     specialBuffer: 0, blockHeld: false, gliding: false,
     stun: 0, safe: 0, down: 0, rest: 0, wander: null, talking: null, taunter: null, taunt: 0, provoking: null, blockedFlash: 0,
     barred: 0, // above 0 while the wall of a closed section is in the way
@@ -145,7 +148,7 @@ export function createWorld(land) {
       ...land.villagers.map((spawn, i) => createFighter('villager', place(spawn), i)),
     ],
     balloon: createBalloon(land),
-    shots: [], // { kind, by, target, hurts, push, x, y, z, vx, vy, vz, age }
+    shots: [], // { kind, by, target, hurts, most, taken, push, x, y, z, vx, vy, vz, age }
     events: [],
   };
 }
@@ -167,7 +170,7 @@ export function changeHero(f, hero, events) {
 /**
  * inputs: Map of fighter -> { x, y, jump, attack, block }. jump/attack are true on the press only.
  * Things worth showing (jump, airjump, roll, dash, spin, blaze, singe, land, swing, windup, slam, shoot, throw, fizzle, boom,
- * call, storm, charge, nova, bounce, hit, block, taunt, burn, finisher, change, down, return, whirl, board, lift, dock) are added to world.events.
+ * call, storm, charge, nova, bounce, splash, hit, block, taunt, burn, finisher, change, down, return, whirl, board, lift, dock) are added to world.events.
  */
 export function step(world, inputs, dt) {
   for (const f of world.fighters) {
@@ -310,12 +313,14 @@ function stepFighter(f, input, dt, world) {
     // Stick up is negative y on a gamepad.
     move = -input.y * (f.stats.speed ?? (input.y < 0 ? T.forwardSpeed : T.backwardSpeed));
     if (f.blocking) move *= T.blockMoveScale;
+    if (f.wading) move *= T.wadeMoveScale;
 
     if (f.grounded) {
       f.coyote = COYOTE;
       f.airJumps = 1;
     }
-    if (moves.a === 'roll') {
+    // Nobody rolls in deep water: there it is a jump for everyone.
+    if (moves.a === 'roll' && !f.wading) {
       if (f.jumpBuffer > 0 && f.coyote > 0 && f.dash === 0 && f.dashRest === 0) {
         // Towards the stick, or straight ahead.
         const size = Math.hypot(input.x, input.y);
@@ -329,7 +334,7 @@ function stepFighter(f, input, dt, world) {
       f.grounded = false;
       f.jumpBuffer = f.coyote = 0;
       emit(events, 'jump', f);
-    } else if (f.jumpBuffer > 0 && f.airJumps > 0 && !f.blocking) {
+    } else if (f.jumpBuffer > 0 && f.airJumps > 0 && !f.blocking && moves.a === 'jump') {
       f.vy = moves.airJump ?? T.jumpSpeed;
       f.airJumps -= 1;
       f.jumpBuffer = 0;
@@ -448,6 +453,10 @@ function stepFighter(f, input, dt, world) {
     f.coyote = f.jumpBuffer = f.dash = 0;
     emit(events, 'bounce', f);
   }
+
+  const wet = f.kind === 'player' && land.waters.some((w) => f.y < w.y - 0.05 && Math.hypot(w.x - f.x, w.z - f.z) < w.r);
+  if (wet !== f.wading) emit(events, 'splash', f, { size: wet ? Math.min(1, 0.4 + impact / 10) : 0.4 });
+  f.wading = wet;
 
   if (f.kind === 'player' && land.gates?.hold(f, from)) f.barred = 0.4;
 
@@ -692,6 +701,7 @@ function ram(f, { fighters, events }) {
     f.hitThisSwing.add(target);
     const spot = { x: (f.x + target.x) / 2, y: Math.max(f.y, target.y) + 1, z: (f.z + target.z) / 2 };
     hurt(target, f, { nx: dx / dist, nz: dz / dist, spot, hurts: DASH.hurts, push: DASH.push }, events);
+    ignite(target, f);
   }
 }
 
@@ -727,7 +737,8 @@ const mix = (a, b, t) => a + (b - a) * t;
 function shoot(f, world) {
   if (f.hitThisSwing.has(f)) return;
   f.hitThisSwing.add(f);
-  const { shot, fan, hurts } = swingOf(f);
+  const { shot, fan, hurts, most = hurts } = swingOf(f);
+  const taken = new Map(); // monster -> hearts, by all the shots of this swing
   const { speed, range, push } = SHOTS[shot];
   const target = aim(f, range, world);
   const ahead = forward(f.yaw);
@@ -738,7 +749,7 @@ function shoot(f, world) {
     const turn = target ? side * (fan.length === 1 && f.combo === 1 ? -1 : 1) : side * 0.25;
     const dir = forward(toward + turn);
     const rise = shot === 'magic' ? 2 + (i % 2) * 2 : 0;
-    world.shots.push({ kind: shot, by: f, target, hurts, push, ...from, vx: dir.x * speed, vy: target ? rise : 0, vz: dir.z * speed, age: 0 });
+    world.shots.push({ kind: shot, by: f, target, hurts, most, taken, push, ...from, vx: dir.x * speed, vy: target ? rise : 0, vz: dir.z * speed, age: 0 });
   });
   emit(world.events, 'shoot', f, { ...from, shot });
 }
@@ -765,21 +776,26 @@ export function strikeStorm(f, world) {
   blastAround(f, y, STORM, world);
 }
 
-// Muddletop's dome gathers magic for as long as it is up. Every full second shows.
+// Muddletop's dome gathers magic for as long as it is up. Every third of the way shows.
 function charge(f, dt, world) {
-  const before = f.charge;
-  f.charge = f.blocking ? before + dt : 0;
+  const before = f.charge, third = NOVA.hold / 3;
+  f.charge = f.blocking && f.special >= NOVA.rest - NOVA.hold ? before + dt : 0;
   if (f.charge >= NOVA.hold) {
-    f.charge = 0;
+    f.charge = f.special = 0;
     emit(world.events, 'nova', f);
     blastAround(f, f.y, NOVA, world);
-  } else if (Math.floor(f.charge) > Math.floor(before)) emit(world.events, 'charge', f, { count: Math.floor(f.charge) });
+  } else if (Math.floor(f.charge / third) > Math.floor(before / third)) emit(world.events, 'charge', f, { count: Math.floor(f.charge / third) });
 }
 
 // The whirl at the end of Blinx's dash sets everyone around him on fire.
 function blaze(f, world) {
   emit(world.events, 'blaze', f);
-  for (const r of blastAround(f, f.y, SPIN, world)) if (r.down === 0) r.fire = { by: f, times: FIRE.times, next: FIRE.every };
+  // Those cut on the way have had their share.
+  for (const r of blastAround(f, f.y, SPIN, world, f.hitThisSwing)) ignite(r, f);
+}
+
+function ignite(rock, by) {
+  if (rock.down === 0) rock.fire = { by, times: FIRE.times, next: FIRE.every };
 }
 
 function smoulder(f, dt, events) {
@@ -791,11 +807,11 @@ function smoulder(f, dt, events) {
   loseHeart(f, events);
 }
 
-// Hurts every monster around a hero, measured from the height y. Like bombs, it does nothing to anyone else. Returns the monsters.
-function blastAround(f, y, { blast, hurts, push, daze = 0 }, { fighters, events }) {
+// Hurts every monster around a hero, measured from the height y. Like bombs, it does nothing to anyone else. except: these are left alone. Returns the monsters.
+function blastAround(f, y, { blast, hurts, push, daze = 0 }, { fighters, events }, except = new Set()) {
   const found = [];
   for (const r of fighters) {
-    if (r.kind !== 'rock' || r.down > 0 || Math.abs(r.y - y) > 3) continue;
+    if (r.kind !== 'rock' || r.down > 0 || except.has(r) || Math.abs(r.y - y) > 3) continue;
     const dx = r.x - f.x, dz = r.z - f.z;
     const dist = Math.hypot(dx, dz) || 0.001;
     if (dist > blast + r.stats.radius) continue;
@@ -837,8 +853,10 @@ function stepShots(world, dt) {
     }
     if (hit) {
       const speed = Math.hypot(s.vx, s.vz) || 1;
+      const before = s.taken.get(hit) ?? 0, hurts = Math.min(s.hurts, s.most - before);
+      s.taken.set(hit, before + hurts);
       notice(hit, s.by);
-      hurt(hit, s.by, { nx: s.vx / speed, nz: s.vz / speed, spot: { x: s.x, y: s.y, z: s.z }, hurts: s.hurts, push: s.push }, events);
+      hurt(hit, s.by, { nx: s.vx / speed, nz: s.vz / speed, spot: { x: s.x, y: s.y, z: s.z }, hurts, push: s.push }, events);
       return false;
     }
     if (s.age < 1.6 && !land.solid(s.x, s.y, s.z, 0.1)) return true;

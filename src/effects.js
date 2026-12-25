@@ -4,7 +4,7 @@ import { boulder, softEdge } from './kit.js';
 import { HEROES, PLAYER_COLORS } from './heroes.js';
 import { random } from './noise.js';
 import { createDome, createFireRing, createThunderbolts } from './gear.js';
-import { NOVA, SPIN } from './sim.js';
+import { NOVA, SPIN, STORM } from './sim.js';
 
 const AHEAD = new THREE.Vector3(0, 0, 1);
 const along = new THREE.Vector3();
@@ -241,6 +241,7 @@ export function createEffects(scene, land) {
   const chips = new Pool(scene, boulder(3, 0, 0.5), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), 160);
   const dust = new Pool(scene, new THREE.IcosahedronGeometry(1, 2), softEdge(new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.7, depthWrite: false })), 140);
   const sparks = new Pool(scene, new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 320);
+  const drops = new Pool(scene, new THREE.OctahedronGeometry(1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85 }), 90);
   const flashes = new Pool(scene, new THREE.IcosahedronGeometry(1, 3), softEdge(new THREE.MeshLambertMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })), 12);
   const flash = (at, size, life, color) => flashes.add({ ...at, floor: -100, vx: 0, vy: 0, vz: 0, size, life, gravity: 0, grow: 0.8, color });
 
@@ -366,28 +367,32 @@ export function createEffects(scene, land) {
         };
         // On the ground, the first one goes into his raised hammer.
         pictures.bolt(event.high ? at : { x: at.x, y: at.y + 2, z: at.z }, tall, 1.3, 0);
-        ring(4, 1.7, 1, 0.01);
-        ring(7, 3.7, 0.9, 0.07);
-        pictures.wave(at, 11, '#b06cff', 0.5);
-        pictures.wave(at, 6, '#e8d4ff', 0.3);
-        pictures.crack(at, 5.2);
+        ring(3, STORM.blast * 0.4, 0.9, 0.01);
+        ring(6, STORM.blast * 0.88, 0.8, 0.07);
+        pictures.wave(at, STORM.blast * 2.6, '#b06cff', 0.5);
+        pictures.wave(at, STORM.blast * 1.4, '#e8d4ff', 0.3);
+        pictures.crack(at, STORM.blast * 1.3);
         flash({ x: at.x, y: at.y + 0.5, z: at.z }, 2.2, 0.24, '#8a4cff');
         burst(sparks, 40, { x: at.x, y: at.y + 0.3, z: at.z }, { speed: 9, up: 5, size: 0.07, life: 0.5, gravity: 7, stretch: 4, colors: STORMY });
         burst(chips, 12, { x: at.x, y: at.y + 0.2, floor: at.y, z: at.z }, { speed: 5, up: 6, size: 0.09, life: 0.9, gravity: 16, colors: STONE });
         puff({ x: at.x, y: at.y + 0.15, z: at.z }, 14, 6, 0.28);
       }
+      if (event.type === 'splash') {
+        const top = land.waters.reduce((a, b) => (Math.hypot(a.x - at.x, a.z - at.z) < Math.hypot(b.x - at.x, b.z - at.z) ? a : b)).y;
+        burst(drops, 10 + event.size * 26, { x: at.x, y: top, z: at.z }, { speed: 1.2 + event.size * 1.4, up: 2 + event.size * 3.2, size: 0.045, life: 0.7, spread: 0.45, gravity: 11, stretch: 2, colors: ['#bfe8f4', '#7fc4dc', '#ffffff'] });
+      }
       if (event.type === 'spin') {
-        for (let i = 0; i < 2; i++) pictures.fire(at, 1.5 + i * 0.4, 1.1, i * 0.05);
+        for (let i = 0; i < 2; i++) pictures.fire(at, 1.2 + i * 0.3, 1, i * 0.05);
       }
       if (event.type === 'blaze') {
-        pictures.fire(at, SPIN.blast + 0.3, 1.7, 0);
-        pictures.fire(at, SPIN.blast - 0.9, 1.3, 0.05);
-        pictures.wave(at, 10, '#ff8a2c', 0.45);
-        pictures.crack(at, 4.4);
+        pictures.fire(at, SPIN.blast + 0.2, 1.4, 0);
+        pictures.fire(at, SPIN.blast * 0.65, 1.1, 0.05);
+        pictures.wave(at, SPIN.blast * 2.8, '#ff8a2c', 0.45);
+        pictures.crack(at, SPIN.blast * 1.3);
         flash({ x: at.x, y: at.y + 0.6, z: at.z }, 1.7, 0.2, '#ff8a2c');
         // Sparks fly off sideways, the way the sword goes round.
         for (let i = 0; i < 48; i++) {
-          const a = (i / 48) * Math.PI * 2, out = 0.9 + Math.random() * 0.8, fast = 6 + Math.random() * 5;
+          const a = (i / 48) * Math.PI * 2, out = 0.9 + Math.random() * 0.8, fast = 4 + Math.random() * 4;
           sparks.add({ x: at.x + Math.sin(a) * out, y: at.y + 0.4 + Math.random() * 0.9, z: at.z + Math.cos(a) * out, floor: at.y + 0.05,
             vx: Math.cos(a) * fast + Math.sin(a) * 4, vy: 1 + Math.random() * 4, vz: -Math.sin(a) * fast + Math.cos(a) * 4,
             size: 0.05 + Math.random() * 0.05, life: 0.35 + Math.random() * 0.35, gravity: 7, stretch: 4, color: FLAMES[i % 4] });
@@ -404,14 +409,14 @@ export function createEffects(scene, land) {
         burst(sparks, 10 + event.count * 8, { x: at.x, y: at.y + 0.2, z: at.z }, { speed: 0.5, up: 3 + event.count, size: 0.07, life: 0.55, spread: 1, gravity: 0, stretch: 2, colors: MAGIC });
       }
       if (event.type === 'nova') {
-        pictures.dome(at, NOVA.blast + 0.4, 0.6, 0);
-        pictures.dome(at, NOVA.blast - 1, 0.6, 0.09);
-        pictures.wave(at, 12, '#3fe0d0', 0.55);
-        pictures.wave(at, 7, '#d8fffa', 0.35);
+        pictures.dome(at, NOVA.blast + 0.2, 0.55, 0);
+        pictures.dome(at, NOVA.blast * 0.75, 0.55, 0.08);
+        pictures.wave(at, NOVA.blast * 2.7, '#3fe0d0', 0.5);
+        pictures.wave(at, NOVA.blast * 1.6, '#d8fffa', 0.35);
         pictures.star({ x: at.x, y: at.y + 1, z: at.z }, 3.6, '#aef6ff');
-        pictures.crack(at, 4.6);
+        pictures.crack(at, NOVA.blast * 1.3);
         flash({ x: at.x, y: at.y + 0.6, z: at.z }, 1.3, 0.2, '#3fc4e6');
-        burst(sparks, 60, { x: at.x, y: at.y + 0.6, z: at.z }, { speed: 10, up: 4, size: 0.08, life: 0.55, gravity: 5, stretch: 4, colors: MAGIC });
+        burst(sparks, 60, { x: at.x, y: at.y + 0.6, z: at.z }, { speed: 7, up: 4, size: 0.08, life: 0.5, gravity: 5, stretch: 4, colors: MAGIC });
         burst(chips, 12, { x: at.x, y: at.y + 0.2, floor: at.y, z: at.z }, { speed: 5, up: 6, size: 0.09, life: 0.9, gravity: 16, colors: STONE });
         puff({ x: at.x, y: at.y + 0.15, z: at.z }, 14, 6.5, 0.26);
       }
@@ -474,6 +479,7 @@ export function createEffects(scene, land) {
       chips.update(dt);
       dust.update(dt);
       sparks.update(dt);
+      drops.update(dt);
     },
   };
 }

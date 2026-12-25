@@ -51,7 +51,7 @@ test('the whole adventure can be played by following the arrow', () => {
     const quest = taskOf(progress);
     const alone = { fighters: [f], events: [], shots: [], balloon: world.balloon, land };
     const name = `chapter ${progress.chapter + 1}, quest ${progress.step + 1}`;
-    let before = null, aside = 0;
+    let before = null, aside = 0, turn = 1.2;
     for (let t = 0; t < 200 * 60 && quest.state !== 'done'; t++) {
       gather([quest], [f], land);
       f.hearts = 3;
@@ -67,10 +67,14 @@ test('the whole adventure can be played by following the arrow', () => {
         }
       }
       if (t % 60 === 0) {
-        if (before && Math.hypot(before.x - f.x, before.z - f.z) < 1.5) aside = 45;
+        if (before && Math.hypot(before.x - f.x, before.z - f.z) < 1.5) {
+          // Around whatever is in the way, on the other side each time
+          aside = 55;
+          turn = -turn;
+        }
         before = { x: f.x, z: f.z };
       }
-      f.yaw = Math.atan2(f.x - goal.via.x, f.z - goal.via.z) + (aside-- > 0 ? 1.2 : 0);
+      f.yaw = Math.atan2(f.x - goal.via.x, f.z - goal.via.z) + (aside-- > 0 ? turn : 0);
       step(alone, new Map([[f, { x: 0, y: -1 }]]), 1 / 60);
     }
     assert.equal(quest.state, 'done', `${name}: ${quest.state} ${quest.done}/${quest.need}, stuck at ${f.x.toFixed()} ${f.y.toFixed()} ${f.z.toFixed()}`);
