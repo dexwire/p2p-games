@@ -86,7 +86,34 @@ export function createEffects(scene) {
   const STONE = ['#8a8378', '#a39a88', '#6e6860'];
   const puff = (at, count, speed, size) => burst(dust, count, at, { speed, up: 0.8, size, life: 0.7, gravity: 0, drag: 3.5, grow: 1.2, colors: DUST });
 
+  // What a hero leaves behind on the move, bought in the shop.
+  const bits = (geometry, count) => new Pool(scene, geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }), count);
+  const leaves = bits(new THREE.CircleGeometry(1, 5).scale(0.55, 1, 1), 100);
+  const heart = new THREE.Shape().moveTo(0, -1).bezierCurveTo(-1.7, 0.2, -0.9, 1.4, 0, 0.5).bezierCurveTo(0.9, 1.4, 1.7, 0.2, 0, -1);
+  const hearts = bits(new THREE.ShapeGeometry(heart, 5), 100);
+  const TRAILS = {
+    leaves: { pool: leaves, size: 0.11, life: 1.3, gravity: 1.1, up: 0.9, colors: ['#d8702a', '#e8a83c', '#b8452a', '#8a9a3c'] },
+    stars: { pool: sparks, size: 0.075, life: 0.9, gravity: -0.4, up: 0.3, colors: ['#ffd76b', '#fff3cf', '#ffb93c'] },
+    hearts: { pool: hearts, size: 0.095, life: 1.1, gravity: -0.7, up: 0.4, colors: ['#ff6b8f', '#ff9ab4', '#e83a62'] },
+    rainbow: { pool: dust, size: 0.13, life: 0.9, gravity: 0, up: 0.05, colors: ['#ff4a4a', '#ff9a2c', '#ffe13c', '#4ad65c', '#3c9cff', '#a45cff'] },
+  };
+
   return {
+    /** One step of a hero's trail. id: an item from the shop with the slot trail. */
+    leave(id, { x, y, z, yaw }) {
+      const { pool, colors, up, ...look } = TRAILS[id];
+      // The rainbow has all its colours side by side. The others drop a piece here and there.
+      const count = id === 'rainbow' ? colors.length : 2;
+      for (let i = 0; i < count; i++) {
+        const side = id === 'rainbow' ? (i - 2.5) * 0.13 : Math.random() * 0.7 - 0.35;
+        pool.add({ ...look, x: x + Math.cos(yaw) * side, y: y + (id === 'rainbow' ? 0.22 : 0.25 + Math.random() * 0.6), z: z - Math.sin(yaw) * side, floor: y + 0.03,
+          vx: Math.random() * 0.6 - 0.3, vy: up, vz: Math.random() * 0.6 - 0.3, color: id === 'rainbow' ? colors[i] : colors[Math.floor(Math.random() * colors.length)] });
+      }
+    },
+    /** Gold flies up when a quest pays. */
+    pay(at) {
+      burst(sparks, 40, { x: at.x, y: at.y + 1, z: at.z }, { speed: 2.6, up: 6, size: 0.1, life: 0.9, gravity: 11, colors: ['#ffd23c', '#fff0b0', '#ffb01c'] });
+    },
     play(event) {
       const at = event;
       if (event.type === 'land' || event.type === 'jump') puff(at, 6, 1.8, 0.13);
@@ -159,6 +186,8 @@ export function createEffects(scene) {
       if (kind === 'bomb') sparks.add({ ...still, x, y: y + 0.35, z, vx: Math.random() - 0.5, vy: 1.5, vz: Math.random() - 0.5, gravity: 5, size: 0.06, life: 0.3, color: '#ffb13c' });
     },
     update(dt) {
+      leaves.update(dt);
+      hearts.update(dt);
       flashes.update(dt);
       chips.update(dt);
       dust.update(dt);

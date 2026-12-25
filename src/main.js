@@ -6,6 +6,11 @@ import { pollInputs } from './input.js';
 import { createChaseCamera, createFighterView, createRenderer, createStage } from './scene.js';
 import { HEROES, PLAYER_COLORS } from './heroes.js';
 import { splitScreen } from './layout.js';
+import { BIOME_SIGNS, createQuests, goalOf, payOf, stepQuests, talkTo, wordsOf } from './quests.js';
+import { createGuide, createSign } from './guide.js';
+import { createShop } from './shop.js';
+import { saveWallets, walletOf } from './wallet.js';
+import { createAudio } from './audio.js';
 
 const land = createLand();
 const MAX_PLAYERS = land.spawns.length;
@@ -17,9 +22,16 @@ const world = createWorld(land);
 const minimap = createMinimap(document.querySelector('#map'), environment.survey, land.radius + 4);
 const views = world.fighters.map((f, i) => createFighterView(f, i, scene, land));
 
+const villagers = world.fighters.filter((f) => f.kind === 'villager');
+const villagerViews = villagers.map((f) => views[world.fighters.indexOf(f)]);
+const shopkeeper = villagers.find((f) => f.spawn.stays);
+const quests = createQuests();
+const signs = villagers.map(() => createSign(scene));
+const audio = createAudio(document.querySelector('#sound'), land);
+
 // The heroes line up behind the title until someone joins.
 let lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i), i, scene));
-const players = []; // { device, fighter, chase, hud, looks: the heroes built so far }
+const players = []; // { device, fighter, chase, hud, wallet, shop, guide, outfit: what the hero wears now, looks: the heroes built so far }
 const idleCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
 
 const hudRoot = document.querySelector('#hud');
@@ -29,10 +41,10 @@ const joinHint = document.querySelector('#join-hint');
 function createHud(index) {
   const el = document.createElement('div');
   el.className = 'view';
-  el.innerHTML = '<div class="tag"><b></b><span class="hearts"></span></div><p class="place" hidden></p><p class="moves"></p><p class="lost" hidden>Controller lost. Turn it on and press A.</p><pre hidden></pre>';
+  el.innerHTML = '<div class="tag"><b></b><span class="hearts"></span><span class="gold"></span></div><div class="quests"></div><p class="talk" hidden><kbd class="x">X</kbd> <span></span></p><p class="place" hidden></p><p class="moves"></p><p class="lost" hidden>Controller lost. Turn it on and press A.</p><pre hidden></pre>';
   el.querySelector('pre').hidden = !debug;
   hudRoot.append(el);
-  return { el, name: el.querySelector('b'), hearts: el.querySelector('.hearts'), lost: el.querySelector('.lost'), pre: el.querySelector('pre'), moves: el.querySelector('.moves'), place: el.querySelector('.place'), placeName: 'village' };
+  return { el, name: el.querySelector('b'), hearts: el.querySelector('.hearts'), lost: el.querySelector('.lost'), pre: el.querySelector('pre'), moves: el.querySelector('.moves'), place: el.querySelector('.place'), placeName: 'village', gold: el.querySelector('.gold'), quests: el.querySelector('.quests'), talk: el.querySelector('.talk') };
 }
 
 function showHero({ fighter, hud }, index) {
@@ -55,6 +67,7 @@ function swapHero(player, index) {
   // Built once and kept, so switching back and forth does not fill up memory.
   views[at] = player.looks[fighter.hero] ??= createFighterView(fighter, index, scene, land);
   views[at].show();
+  views[at].wear(player.outfit);
   showHero(player, index);
 }
 
@@ -72,7 +85,17 @@ function join(device, inputs) {
   world.fighters.push(fighter);
   const view = createFighterView(fighter, index, scene, land);
   views.push(view);
-  players.push({ looks: { [fighter.hero]: view }, device, fighter, chase: createChaseCamera(fighter, land), hud: createHud(index) });
+  const wallet = walletOf(index);
+  const chase = createChaseCamera(fighter, land);
+  const hud = createHud(index);
+  const player = { looks: { [fighter.hero]: view }, device, fighter, chase, hud, wallet, outfit: wallet.wearing, walked: 0, held: false, leaving: false, guide: createGuide(index, chase.camera, scene, land) };
+  const dress = (wearing) => {
+    player.outfit = wearing;
+    views[world.fighters.indexOf(fighter)].wear(wearing);
+  };
+  player.shop = createShop(hud.el, wallet, dress, (sound) => audio.ui(sound));
+  players.push(player);
+  dress(wallet.wearing);
   showHero(players[index], index);
   title.hidden = true;
   lineup.forEach((view) => view.remove());
@@ -133,6 +156,70 @@ function layout() {
 }
 addEventListener('resize', layout);
 
+// The villager this player can do business with now: { villager, quest } or { villager, shop }. Null if there is none.
+function businessOf({ fighter: f }) {
+  if (f.down > 0) return null;
+  let found = null;
+  let best = shopkeeper.stats.hears;
+  const offer = (villager, what) => {
+    const dist = Math.hypot(villager.x - f.x, villager.z - f.z);
+    if (dist > best || Math.abs(villager.y - f.y) > 2) return;
+    best = dist;
+    found = { villager, ...what };
+  };
+  for (const quest of quests) {
+    if (quest.state === 'open' || quest.state === 'ready') offer(villagers[quest.giver], { quest });
+  }
+  offer(shopkeeper, { shop: true });
+  return found;
+}
+
+function doBusiness(player, { villager, quest }) {
+  if (!quest) {
+    player.shop.enter();
+    return;
+  }
+  const pay = payOf(quest);
+  const result = talkTo(quest);
+  audio.ui(result);
+  if (result !== 'pay') return;
+  effects.pay(villager);
+  // Everyone gets the full amount, so nobody has to fight over it.
+  for (const p of players) {
+    p.wallet.gold += pay;
+    p.hud.gold.classList.remove('up');
+    void p.hud.gold.offsetWidth; // restarts the bounce
+    p.hud.gold.classList.add('up');
+  }
+  saveWallets();
+}
+
+const STILL = { x: 0, y: 0, jump: false, attack: false, block: false, swap: false };
+function visitVillage(player, state, dt) {
+  const { fighter, shop, hud, chase } = player;
+  const wasOpen = shop.open;
+  if (wasOpen && fighter.down > 0) shop.close();
+  else if (wasOpen) shop.update(state, state.block && !player.held, dt);
+  player.held = state.block;
+  chase.face(shop.open);
+  const business = shop.open ? null : businessOf(player);
+  hud.talk.hidden = !business;
+  if (business) {
+    const sign = business.shop ? '🛍️' : business.quest.state === 'ready' ? '💰' : '💬';
+    if (hud.talk.lastChild.textContent !== sign) hud.talk.lastChild.textContent = sign;
+  }
+  // The hero stands still in the shop, and until B is let go after leaving, so that it does not start a special move.
+  if (wasOpen || shop.open) player.leaving = true;
+  else if (!state.block) player.leaving = false;
+  if (shop.open) return STILL;
+  if (player.leaving) return { ...state, jump: false, attack: false, block: false };
+  if (business && state.attack) {
+    doBusiness(player, business);
+    return { ...state, attack: false };
+  }
+  return state;
+}
+
 function update(dt, seconds) {
   const inputs = pollInputs();
   const used = new Set(players.map((p) => p.device));
@@ -152,6 +239,11 @@ function update(dt, seconds) {
 
   players.forEach((p, i) => { if (byFighter.get(p.fighter)?.swap) swapHero(p, i); });
 
+  players.forEach((p) => {
+    const state = byFighter.get(p.fighter);
+    if (state) byFighter.set(p.fighter, visitVillage(p, state, dt));
+  });
+
   // Small steps keep movement the same on slow and fast screens.
   const steps = Math.max(1, Math.ceil(dt * 60 - 0.01));
   for (let i = 0; i < steps; i++) {
@@ -159,8 +251,10 @@ function update(dt, seconds) {
     if (i === 0) for (const [f, s] of byFighter) byFighter.set(f, { ...s, jump: false, attack: false });
   }
 
+  for (const _ of stepQuests(quests, world.events, dt)) audio.ui('ready');
   for (const event of world.events) {
     effects.play(event);
+    audio.play(event);
     if (event.type === 'slam' || event.type === 'boom') players.forEach((p) => p.chase.bump(event.x, event.z));
   }
   world.events.length = 0;
@@ -170,11 +264,41 @@ function update(dt, seconds) {
   shots.update(world.shots, seconds);
   effects.update(dt);
   environment.update(seconds);
-  for (const p of players) updateHud(p, inputs.get(p.device));
-  minimap.update(players);
+  const marks = [];
+  signs[villagers.indexOf(shopkeeper)].update(shopkeeper, '🛍️', seconds);
+  for (const quest of quests) {
+    const giver = villagers[quest.giver];
+    const sign = quest.state === 'open' ? '❗' : quest.state === 'ready' ? '💰' : null;
+    signs[quest.giver].update(giver, sign, seconds);
+    villagerViews[quest.giver].say(wordsOf(quest));
+    if (sign) marks.push({ x: giver.x, z: giver.z, sign });
+    if (quest.state !== 'active') continue;
+    for (const f of world.fighters) if (f.biome === quest.biome && f.down === 0) marks.push({ x: f.x, z: f.z, sign: '🗿' });
+  }
+  minimap.update(players, marks);
+  for (const p of players) {
+    updateHud(p, inputs.get(p.device));
+    p.guide.update(p.fighter, p.shop.open ? null : goalOf(quests, p.fighter, world.fighters, land), dt, seconds);
+    // The trail follows the distance, not the time.
+    p.walked += p.fighter.down > 0 ? 0 : Math.abs(p.fighter.speed) * dt;
+    const { trail } = p.outfit;
+    if (p.walked > (trail === 'rainbow' ? 0.2 : 0.45)) {
+      p.walked = 0;
+      if (trail) effects.leave(trail, p.fighter);
+    }
+  }
+  audio.update(dt, players.map((p) => p.fighter), world);
 }
 
-function updateHud({ fighter: f, hud }, input) {
+function updateHud({ fighter: f, hud, wallet }, input) {
+  const gold = `💰 ${wallet.gold}`;
+  if (hud.gold.textContent !== gold) hud.gold.textContent = gold;
+  const list = quests.filter((q) => q.state === 'active' || q.state === 'ready')
+    .map((q) => (q.state === 'ready' ? `${BIOME_SIGNS[q.biome]} ✅ 💰` : `${BIOME_SIGNS[q.biome]} 🗿 ${q.done}/${q.need}`));
+  if (hud.quests.dataset.list !== list.join()) {
+    hud.quests.dataset.list = list.join();
+    hud.quests.replaceChildren(...list.map((text) => Object.assign(document.createElement('span'), { textContent: text })));
+  }
   const hearts = '♥'.repeat(Math.max(0, f.hearts)).padEnd(f.stats.hearts, '♡');
   if (hud.hearts.textContent !== hearts) hud.hearts.textContent = hearts;
   hud.lost.hidden = Boolean(input);

@@ -26,6 +26,8 @@ const PEOPLE = [
   { say: '💔 😴 🔥 😊', skin: HUMAN, robe: '#a8506a', trim: '#f0dcc0', hat: 'bun', hair: '#c9c4bc', size: 0.94 },
   // Muddletop has a magic bubble. Can I have one?
   { say: '🧙 🔮 😍 🙏', skin: DEEP, robe: '#3f9a8a', trim: '#f2c14e', hat: 'none', hair: '#3a241a', ears: 'round', size: 0.68 },
+  // The tailor sells things to wear
+  { say: '🎩 👑 🧣 💰', skin: HUMAN, robe: '#7a4f9a', trim: '#f2c14e', hat: 'cap', holds: 'none', apron: '#f3ead2', size: 1.03 },
 ];
 
 function build(p) {
@@ -91,12 +93,32 @@ function build(p) {
   return { body, head, arm, held, leg };
 }
 
+/** The camera layer of bubbles and signs, so that a view can leave them out. */
+export const SPEECH = 5;
+
 // Speech bubble on a small canvas. It turns to face every camera by itself.
-function createBubble(emoji) {
+function createBubble() {
   const canvas = document.createElement('canvas');
   canvas.width = 640;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
+  sprite.center.set(0.5, 0);
+  sprite.layers.set(SPEECH);
+  let shown = null;
+  const say = (emoji) => {
+    if (emoji === shown) return;
+    shown = emoji;
+    drawBubble(ctx, emoji);
+    map.needsUpdate = true;
+  };
+  return { sprite, say };
+}
+
+function drawBubble(ctx, emoji) {
+  ctx.clearRect(0, 0, 640, 256);
   ctx.fillStyle = '#fbf4e2';
   ctx.beginPath();
   ctx.roundRect(8, 56, 624, 170, 60);
@@ -110,11 +132,6 @@ function createBubble(emoji) {
   ctx.textBaseline = 'middle';
   const signs = emoji.split(' ');
   signs.forEach((sign, i) => ctx.fillText(sign, 320 + (i - (signs.length - 1) / 2) * 142, 146));
-  const map = new THREE.CanvasTexture(canvas);
-  map.colorSpace = THREE.SRGBColorSpace;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false, toneMapped: false, fog: false }));
-  sprite.center.set(0.5, 0);
-  return sprite;
 }
 
 export function createVillager(index) {
@@ -141,7 +158,8 @@ export function createVillager(index) {
   const held = kits.held.build();
   held.position.set(0.01, -0.4, -0.05);
   armR.add(held);
-  const bubble = createBubble(person.say);
+  const { sprite: bubble, say } = createBubble();
+  say(person.say);
   bubble.position.y = 1.75 * person.size + 0.25;
   root.add(bubble);
 
@@ -149,6 +167,8 @@ export function createVillager(index) {
   let talk = 0;
   return {
     root,
+    /** words: up to four emoji, or null for the usual words. */
+    say: (words) => say(words ?? person.say),
     pose(f, dt, time) {
       const t = time + index * 1.3;
       walk += f.speed * dt * 4.2;

@@ -190,6 +190,8 @@ const MONSTERS = [
 ];
 
 const VILLAGERS = [[-5, -5], [6, -4], [9, 9], [-9, 9], [-12, -1], [13, -1], [17, -3], [-3, 21], [2, 4]];
+// Stays by the stall with the hats.
+const SHOPKEEPER = { x: -9.8, z: -5.6 };
 
 export function createLand() {
   const { height, pools, ice, camps, stream } = createHeights();
@@ -327,7 +329,7 @@ export function createLand() {
     // The village camp is in front of the well.
     camps: camps.map((c, i) => (i ? c : { ...c, z: 7 })),
     monsters: MONSTERS.map(([biome, x, z]) => ({ biome, x, z, yaw: Math.atan2(x, z) })),
-    villagers: VILLAGERS.map(([x, z], i) => ({ x, z, yaw: i * 2.1 })),
+    villagers: [...VILLAGERS.map(([x, z], i) => ({ x, z, yaw: i * 2.1 })), { ...SHOPKEEPER, yaw: Math.atan2(SHOPKEEPER.x, SHOPKEEPER.z), stays: true }],
     spawns: [-3.3, -1.1, 1.1, 3.3].map((x) => ({ x, y: 0, z: 10, yaw: 0 })),
   }), { props, pools, ice, stream, streamWidth: STREAM_WIDTH, size: SIZE });
 }

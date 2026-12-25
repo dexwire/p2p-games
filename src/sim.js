@@ -144,7 +144,7 @@ export function changeHero(f, hero, events) {
 
 /**
  * inputs: Map of fighter -> { x, y, jump, attack, block }. jump/attack are true on the press only.
- * Things worth showing (jump, airjump, roll, dash, land, slam, shoot, throw, fizzle, boom,
+ * Things worth showing (jump, airjump, roll, dash, land, swing, windup, slam, shoot, throw, fizzle, boom,
  * hit, block, taunt, burn, finisher, change, down, return) are added to world.events.
  */
 export function step(world, inputs, dt) {
@@ -233,6 +233,7 @@ function stepFighter(f, input, dt, world) {
       const dir = forward(f.yaw);
       emit(events, 'slam', f, { x: f.x + dir.x * 1.9, z: f.z + dir.z * 1.9 });
     }
+    if (f.kind === 'player' && !swingOf(f).shot && before < windup && f.attackTime >= windup) emit(events, 'swing', f);
     if (f.kind === 'player' && f.combo === 2 && before < windup && f.attackTime >= windup) emit(events, 'finisher', f);
     if (f.attackTime > windup + active + recover) {
       f.attackTime = -1;
@@ -293,6 +294,7 @@ function stepFighter(f, input, dt, world) {
       f.attackTime = 0;
       f.attackBuffer = 0;
       f.hitThisSwing.clear();
+      if (f.kind === 'rock') emit(events, 'windup', f);
       if (f.kind === 'player') {
         f.combo = f.comboTime > 0 ? f.combo + 1 : 0;
         // Used up. Otherwise a finisher cut short by a hit or a dash would lead to a fourth swing.
@@ -705,6 +707,7 @@ function villagerInput(f, { fighters }, dt) {
     if (dist < best) { best = dist; f.talking = p; }
   }
   if (f.talking) return { ...NEUTRAL, x: steer(f, f.talking).x };
+  if (f.spawn.stays) return NEUTRAL;
   if (!f.wander) {
     if (f.rest > 0) return NEUTRAL;
     const a = Math.random() * Math.PI * 2;

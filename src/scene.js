@@ -6,7 +6,7 @@ import { createEffects } from './effects.js';
 import { createHero, PLAYER_COLORS } from './heroes.js';
 import { createShots } from './shots.js';
 import { createRockMonster } from './rockmonster.js';
-import { createVillager } from './villagers.js';
+import { SPEECH, createVillager } from './villagers.js';
 
 export function createRenderer(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -37,6 +37,8 @@ export function createFighterView(fighter, index, scene, land) {
   const ring = fighter.player === undefined ? null : new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: PLAYER_COLORS[fighter.player], transparent: true, opacity: 0.75, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
   if (ring) scene.add(ring);
   return {
+    wear: model.wear,
+    say: model.say,
     show() {
       scene.add(model.root);
       if (ring) scene.add(ring);
@@ -79,6 +81,7 @@ function follower(value, softness) {
 
 export function createChaseCamera(fighter, land) {
   const camera = new THREE.PerspectiveCamera(58, 1, 0.1, 200);
+  camera.layers.enable(SPEECH);
   // Higher numbers follow more loosely.
   let followX = follower(fighter.x, 0.2);
   let followZ = follower(fighter.z, 0.2);
@@ -87,9 +90,16 @@ export function createChaseCamera(fighter, land) {
   let followLook = follower(fighter.yaw, 0.12);
   const followSpeed = follower(0, 0.5);
   let shake = 0;
+  let facing = false;
+  let front = 0; // 1 looks the hero in the face, in the shop
   let room = 1; // share of the full distance that is free of trees, walls and hills
   return {
     camera,
+    /** on: look at the front of the hero, without speech bubbles in the way. */
+    face(on) {
+      facing = on;
+      camera.layers[on ? 'disable' : 'enable'](SPEECH);
+    },
     // A slam close by gives a small bump.
     bump(x, z) {
       shake = Math.max(shake, 0.16 * Math.max(0, 1 - Math.hypot(x - fighter.x, z - fighter.z) / 9));
@@ -109,14 +119,15 @@ export function createChaseCamera(fighter, land) {
       const z = followZ(f.z, dt);
       const speed = followSpeed(f.down > 0 ? 0 : f.speed / 7, dt);
       // The view swings round after the hero, and looks into the turn a little sooner than it moves.
-      const behind = forward(followYaw(f.yaw, dt));
+      front += ((facing ? 1 : 0) - front) * (1 - Math.exp(-5 * dt));
+      const behind = forward(followYaw(f.yaw, dt) + front * 2.75);
       const ahead = forward(followLook(f.yaw, dt));
       shake *= Math.exp(-7 * dt);
       const jolt = Math.sin(performance.now() * 0.05) * shake;
       // Pulls back a little at speed.
-      const distance = 6 + Math.abs(speed) * 0.7;
-      const eye = y + 1.4;
-      const at = (t) => [x - behind.x * distance * t, eye + 2 * t, z - behind.z * distance * t];
+      const distance = 6 + Math.abs(speed) * 0.7 - front * 2.4;
+      const eye = y + 1.4 - front * 0.2;
+      const at = (t) => [x - behind.x * distance * t, eye + 2 * t * (1 - front * 0.75), z - behind.z * distance * t];
       // Come closer when something is in the way, quickly; move back out slowly.
       let free = 1;
       for (let t = 0.1; t <= 1; t += 0.05) {
@@ -125,7 +136,7 @@ export function createChaseCamera(fighter, land) {
       room += (free - room) * (1 - Math.exp(-(free < room ? 22 : 2.5) * dt));
       camera.position.set(...at(room));
       camera.position.y = Math.max(camera.position.y, land.height(camera.position.x, camera.position.z) + 0.5) + jolt;
-      camera.lookAt(x + ahead.x * 2.6, y + 1.2 + jolt, z + ahead.z * 2.6);
+      camera.lookAt(x + ahead.x * 2.6 * (1 - front), y + 1.2 - front * 0.55 + jolt, z + ahead.z * 2.6 * (1 - front));
       // Tall, narrow views need a wider angle to show enough to the sides.
       camera.fov = (aspect < 1 ? 70 : 57) + Math.max(0, speed) * 4;
       camera.aspect = aspect;

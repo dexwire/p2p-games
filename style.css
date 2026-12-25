@@ -25,7 +25,7 @@ kbd.y { background: #f2b632; color: #2b2a24; }
 
 #map { position: fixed; right: 16px; bottom: 16px; width: clamp(96px, 17vmin, 168px); aspect-ratio: 1; border: 4px solid #fbf4e2; border-radius: 50%; background: #2b2a24; pointer-events: none; }
 #map canvas { width: 100%; height: 100%; border-radius: 50%; }
-#map i { position: absolute; width: 15px; height: 18px; clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); }
+#map i { position: absolute; z-index: 1; width: 15px; height: 18px; clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); }
 [data-players="0"] #map { display: none; }
 [data-players="2"] #map { right: 50%; transform: translateX(50%); }
 [data-players="3"] #map, [data-players="4"] #map { right: 50%; bottom: 50%; transform: translate(50%, 50%); }
@@ -34,7 +34,7 @@ kbd.y { background: #f2b632; color: #2b2a24; }
 @keyframes arrive { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
 
 #join-hint { position: fixed; top: 12px; left: 50%; margin: 0; padding: 4px 16px; transform: translateX(-50%); border-radius: 99px; background: #ffffffd9; font-size: 15px; pointer-events: none; }
-#fullscreen { position: fixed; top: 12px; right: 12px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #ffffffd9; color: inherit; font-size: 22px; cursor: pointer; }
+#fullscreen, #sound { position: fixed; top: 12px; right: 12px; z-index: 1; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #ffffffd9; color: inherit; font-size: 22px; cursor: pointer; }
 /* The fourth player's name starts beside the round map, not under it. */
 [data-players="4"] .view:nth-of-type(4) .tag { margin-left: calc(clamp(96px, 17vmin, 168px) / 2 - 4px); }
 
@@ -43,3 +43,32 @@ kbd.y { background: #f2b632; color: #2b2a24; }
 /* Below the name of the second player, which starts at the middle of the screen. */
 [data-players="2"] #join-hint, [data-players="3"] #join-hint { top: 64px; }
 #fault { position: fixed; right: 0; bottom: 0; left: 0; margin: 0; padding: 10px 16px; background: #8f1d33; color: #fff; font-size: 15px; text-align: center; }
+
+#sound { right: 64px; }
+#sound.waiting { background: #ffd76b; animation: nudge 1.4s ease-in-out infinite; }
+@keyframes nudge { 50% { transform: scale(1.15); } }
+@media (prefers-reduced-motion: reduce) { #sound.waiting { animation: none; } }
+
+.gold { min-width: 62px; font-size: 19px; white-space: nowrap; }
+.gold.up { animation: bounce 0.9s ease-out; }
+@keyframes bounce { 25% { transform: scale(1.5); } 60% { transform: scale(0.95); } }
+.quests { position: absolute; top: 66px; left: 14px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.quests span { padding: 3px 14px; border-radius: 99px; background: #fbf4e2e6; }
+[data-players="4"] .view:nth-of-type(4) .quests { margin-left: calc(clamp(96px, 17vmin, 168px) / 2 - 4px); }
+#map b { position: absolute; font-size: clamp(11px, 2vmin, 17px); line-height: 1; transform: translate(-50%, -50%); }
+.talk { position: absolute; top: 60%; left: calc(50% + 11vmin); margin: 0; padding: 5px 14px 5px 6px; border-radius: 99px; background: #fbf4e2; font-size: 24px; }
+
+.shop { position: absolute; right: 0; bottom: 14px; left: 0; width: min(94%, 760px); margin: 0 auto; padding: 10px; border-radius: 22px; background: #fbf4e2; }
+.goods { position: relative; display: flex; gap: 6px; overflow: hidden; }
+.goods span { flex: 0 0 74px; padding: 4px 0; border: 4px solid transparent; border-radius: 16px; text-align: center; }
+.goods .on { border-color: var(--player); background: #fff; }
+.goods .poor { opacity: 0.45; }
+.goods .poor.on { opacity: 0.75; }
+.goods .no { animation: shake 0.35s; }
+@keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.goods i { display: block; font-size: 32px; font-style: normal; line-height: 1.2; }
+.goods small { font-size: 14px; white-space: nowrap; }
+.shop p { margin: 8px 0 0; text-align: center; }
+.shop kbd.b { margin-left: 16px; }
+/* The shop takes the place of the button help. */
+.view:has(.shop:not([hidden])) .moves { display: none; }
