@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { changeHero, BOMB, COMBOS, DASH, FIRE, NOVA, SPIN, STORM, createFighter, createWorld, edgeOf, step, STATS, TUNING } from '../src/sim.js';
 import { createLand, Land, PATHS } from '../src/land.js';
 import { splitScreen } from '../src/layout.js';
+import { createRockMonster } from '../src/rockmonster.js';
 
 const idle = { x: 0, y: 0, jump: false, attack: false, block: false };
 const [BLINX, SLEDGE, RANG, MUDDLETOP] = [0, 1, 2, 3];
@@ -501,5 +502,25 @@ test('a normal hit takes one heart, the third attack and the specials take more'
       return 20 - r.hearts;
     };
     assert.deepEqual([hearts({ attack: true }), hearts({ attack: true }, true), hearts({ block: true })], [1, [2, 3, 3, 4][hero], hero === BLINX ? 5 : 3], `hero ${hero}`);
+  }
+});
+
+test('a beaten monster falls into a heap and then lies still', () => {
+  for (let hero = 0; hero < 4; hero++) {
+    const p = player(9, 9, 0, hero), r = Object.assign(rock(9, 6.8), { hearts: 1, stun: 9 });
+    const model = createRockMonster(1, 'forest');
+    const world = { fighters: [p, r], events: [], shots: [], land: field };
+    const looks = [];
+    for (let t = 0; t < 400; t++) {
+      step(world, new Map([[p, { ...idle, attack: hero % 2 === 0 && t === 0, block: hero % 2 === 1 && t < 70 }]]), 1 / 60);
+      model.pose(r, 1 / 60, t / 60);
+      model.root.updateMatrixWorld(true);
+      const now = [];
+      model.root.traverse((o) => { if (o.visible) now.push(...o.matrixWorld.elements); });
+      looks.push(now);
+    }
+    assert.ok(r.down > 0);
+    const moved = Math.max(...looks.slice(200).flatMap((look) => look.map((v, i) => Math.abs(v - looks.at(-1)[i]))));
+    assert.ok(moved < 0.002, `beaten by hero ${hero}, still moves by ${moved}`);
   }
 });

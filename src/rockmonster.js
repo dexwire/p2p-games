@@ -140,7 +140,7 @@ export function createRockMonster(index, biome = 'forest') {
       const frozen = f.freeze > 0;
       flash = Math.max(0, flash - dt * 7);
       if (frozen) dt *= 0.04;
-      const breathe = Math.sin(time * 1.6 + index);
+      const breathe = f.down > 0 ? 0 : Math.sin(time * 1.6 + index); // a heap of stones lies still
       const { windup, active, downTime } = f.stats;
       fullHearts ??= f.hearts;
       walk += f.speed * dt * 2.4;
@@ -177,7 +177,7 @@ export function createRockMonster(index, biome = 'forest') {
       let wanted = 0.12;
       if (f.attackTime >= 0) wanted = f.attackTime < windup ? 3.05 : 0.6;
       lift += (wanted - lift) * (1 - Math.exp(-(wanted === 0.75 ? 34 : 6) * dt));
-      const dazed = f.stun > 0;
+      const dazed = f.stun > 0 && f.down === 0;
 
       arms.forEach((arm, i) => {
         const side = i ? -1 : 1;

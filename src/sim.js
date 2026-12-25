@@ -498,6 +498,8 @@ function loseHeart(f, events, count = 1) {
   f.hearts -= count;
   if (f.hearts > 0) return;
   f.down = f.stats.downTime;
+  // Lies still from now on. Otherwise the shiver of the last blow would never end.
+  f.freeze = f.stun = f.speed = f.pushX = f.pushZ = 0;
   f.attackTime = -1;
   f.dash = f.spin = f.charge = 0;
   f.fire = null;
