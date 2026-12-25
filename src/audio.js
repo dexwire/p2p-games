@@ -164,7 +164,7 @@ export function createAudio(button, land) {
     else if (type === 'airjump') sound(fighter.gliding ? 'wings' : 'jump', event, { pitch: fighter.gliding ? 1 : 1.25 });
     else if (type === 'bounce') sound('bounce', event);
     else if (type === 'land') sound('land', event, { pitch: kind === 'rock' ? 0.6 : 1 });
-    else if (type === 'roll' || type === 'dash' || type === 'throw' || type === 'boom' || type === 'slam' || type === 'burn' || type === 'change') sound(type, event);
+    else if (type === 'roll' || type === 'dash' || type === 'throw' || type === 'boom' || type === 'slam' || type === 'burn' || type === 'change' || type === 'call' || type === 'storm') sound(type, event);
     else if (type === 'whirl') sound('whirl', event, { wet: 0.3 });
     else if (type === 'lift' || type === 'board') sound('burner', event);
     else if (type === 'dock') sound('land', event);
@@ -178,7 +178,7 @@ export function createAudio(button, land) {
       // A deep thump under the heavy ones
       if (kind === 'rock' && event.close && event.hurts > 1) sound('slam', event, { gain: 0.55, pitch: 1.3 });
     }
-    else if (type === 'block') sound(fighter.blocksAllRound ? 'dome' : 'block', event);
+    else if (type === 'block') sound('dome', event);
     else if (type === 'down') sound(kind === 'rock' ? 'crumble' : 'heroDown', event);
     else if (type === 'return') sound(kind === 'rock' ? 'rise' : 'heroBack', event);
   }

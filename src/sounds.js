@@ -153,7 +153,12 @@ const RECIPES = {
   throw: [0.36, 1, (r) => hiss(swish(silence(0.9), r, { length: 0.26, from: 300, to: 900 }), r, { at: 0.1, length: 0.78, pitch: 5200, narrow: 1, gain: (t) => 0.16 * swell(t, 0.78, 0.2) * (0.6 + 0.4 * r()) })],
   boom: [0.95, 2, (r) => grains(hiss(thud(silence(1.5), 46, 0.9, 1), r, { length: 1.3, kind: 'low', pitch: (t) => 120 + 1500 * Math.exp(-t * 7), gain: (t) => 1.1 * strike(t, 1.2, 0.004) }), r, { count: 16, length: 0.8, at: 0.15, pitch: [300, 1200], ring: 0.03, gain: 0.12, fall: 0.8 })],
   finisher: [0.7, 1, (r) => hiss(thud(silence(1.1), 60, 0.5, 1), r, { length: 1, pitch: (t) => 2400 * Math.exp(-t * 4) + 200, narrow: 0.6, gain: (t) => 0.7 * strike(t, 0.9, 0.004) * (0.55 + 0.45 * Math.sin(t * 90 + Math.sin(t * 37) * 4)) })],
-  block: [0.55, 2, (r) => hiss(ring(silence(0.6), [...steel(330, 0.45), ...wood(190)], { gain: 0.6 }), r, { length: 0.05, pitch: 2400, gain: (t) => 0.5 * strike(t, 0.04) })],
+  call: [0.3, 2, (r) => hiss(silence(0.42), r, { length: 0.4, narrow: 1.4, pitch: (t) => 900 + 5200 * t, gain: (t) => swell(t, 0.4, 0.8) * (0.4 + 0.6 * Math.abs(Math.sin(t * 160 + Math.sin(t * 67) * 5))) })],
+  storm: [0.95, 2, (r) => {
+    const out = hiss(thud(silence(2.2), 40, 0.8, 0.9), r, { length: 0.3, kind: 'high', pitch: 2600, gain: (t) => 0.9 * strike(t, 0.16, 0.001) * (0.5 + 0.5 * Math.abs(Math.sin(t * 210))) });
+    // It rolls away over the hills
+    return hiss(out, r, { at: 0.04, length: 2.1, kind: 'low', pitch: (t) => 110 + 900 * Math.exp(-t * 5), gain: (t) => 1.1 * strike(t, 2, 0.01) * (0.65 + 0.35 * Math.sin(t * 19 + 3 * Math.sin(t * 7))) });
+  }],
   dome: [0.42, 2, (r) => swish(ring(silence(1.1), [...chime(note(12), 1), ...chime(note(19.1), 0.8), ...chime(note(24), 0.6)], { gain: 0.4, attack: 0.006 }), r, { length: 0.3, from: 500, to: 1400, peak: 0.2, gain: 0.35 })],
 
   // Rock monsters

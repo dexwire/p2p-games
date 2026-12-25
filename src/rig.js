@@ -1,7 +1,7 @@
 // Moves a hero. Every number of a pose is a small spring that chases the pose the hero should be in now.
 // That gives weight: moves start gently, overshoot a little and settle, and a blow simply kicks the springs.
 import * as THREE from '../vendor/three.module.js';
-import { DASH, BOMB, ROLL, swingOf } from './sim.js';
+import { DASH, BOMB, STORM, ROLL, swingOf } from './sim.js';
 import { DRESSED, SKIN } from './sculpt.js';
 import { itemById } from './cosmetics.js';
 import { KEYS, POSES } from './poses.js';
@@ -346,6 +346,14 @@ export function createRig(index, color, model) {
         bomb.visible = t < 1;
         if (t < 1) { goal.set(poses.windThrow); strength = 30; bounce = 1; fight = FIGHT; } else if (t < 2.6) { goal.set(poses.throw); strength = 55; bounce = 0.7; }
       }
+      const calling = poses.call && f.special < STORM.throwTime * 2.6;
+      if (calling) {
+        const feet = goal.slice(N.rx), down = f.special > STORM.throwTime * 0.9;
+        goal.set(down ? poses.storm : poses.call);
+        strength = down ? 60 : 24; bounce = down ? 0.65 : 0.9; fight = FIGHT;
+        const still = f.grounded ? planted : 0.3;
+        for (let i = 0; i < 6; i++) goal[N.rx + i] = mix(feet[i], goal[N.rx + i], still);
+      }
       if (f.stun > 0 && f.down === 0) {
         goal[N.cp] = 0.3; goal[N.np] = 0.25; goal[N.dip] += 0.05; goal[N.lx] -= 0.1; goal[N.ly] += 0.15;
       }
@@ -384,7 +392,7 @@ export function createRig(index, color, model) {
         level = ease(level, smooth((9 - f.vy) / 10), dt, 6);
         bank = ease(bank, clamp(motion.turn / 2.8, -1, 1) * 0.5 * fly, dt, 5);
         // Lies flat in the air like a bird, and straightens up to swing the hammer.
-        middle.rotation.x = -fly * (0.55 + level * 0.6) * (attacking ? 0.55 : 1);
+        middle.rotation.x = -fly * (0.55 + level * 0.6) * (calling ? 0.3 : attacking ? 0.55 : 1);
         middle.rotation.z = bank;
       }
       if (f.down > 0) {
@@ -451,7 +459,7 @@ export function createRig(index, color, model) {
       left.set(v('lx') * cos + v('lz') * sin + v('sx') * 0.7, v('ly') + drop * 0.8 - breathe * 0.006, v('lz') * cos - v('lx') * sin + v('sz') * 0.8 - step * 0.14 * stride * relaxed);
       if (curl) left.lerp(grip.set(-0.16, centre, -0.2), curl);
       // The second hand slides onto the grip, behind the first.
-      if (v('two') > 0.01) left.lerp(grip.set(0, 0, f.blocking && index === 1 ? -0.5 : 0.17).applyEuler(weapon.rotation).add(hand), clamp(v('two'), 0, 1));
+      if (v('two') > 0.01) left.lerp(grip.set(0, 0, 0.17).applyEuler(weapon.rotation).add(hand), clamp(v('two'), 0, 1));
       from.copy(shoulders[1]).applyQuaternion(chestTurn).add(chestAt);
       arms[1].solve(from, left, chestTurn, bend.armL, end);
       if (bomb) bomb.position.copy(left).add(grip.set(0, 0.13, 0));
@@ -505,7 +513,7 @@ export function createRig(index, color, model) {
         const up = Math.cos(beat);
         const falling = Math.sin(beat); // the tips trail behind the stroke
         // A plain jump half opens them, for balance. So does a heavy swing.
-        const hop = Math.max(air * (1 - fly), attacking && f.combo === 2 ? 0.8 : attacking ? 0.3 : 0);
+        const hop = Math.max(air * (1 - fly), calling || (attacking && f.combo === 2) ? 0.8 : attacking ? 0.3 : 0);
         for (const { arm, tip } of wings) {
           const to = [0.12 * (1 - air), -0.55 + hop * 0.35 + fly * (0.38 - up * depth), -0.92 - breathe * 0.02 + hop * (0.75 + Math.sin(time * 9) * 0.12) + fly * 1.2];
           const k = 1 - Math.exp(-(fly > 0.3 ? 40 : 12) * dt);
@@ -533,7 +541,7 @@ export function createRig(index, color, model) {
       if (bolts) {
         // Crackles now and then, and all the time while fighting.
         const tick = Math.floor(time * 16);
-        const on = attacking || f.blocking || flip > 0 || tick % 23 < 7;
+        const on = attacking || calling || flip > 0 || tick % 23 < 7;
         bolts.forEach((bolt, i) => { bolt.visible = on && tick % bolts.length === i; });
       }
     },

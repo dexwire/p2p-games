@@ -66,6 +66,34 @@ export function createLightning() {
   });
 }
 
+/** Bolts as they fall from the sky: 10 m tall, standing on the ground. Each has its own shape. */
+export function createThunderbolts() {
+  const rand = random(41);
+  return Array.from({ length: 4 }, () => {
+    const kit = new Kit();
+    /** Zigzags from a to b, and returns the corners. */
+    const line = (a, b, steps, width, sway) => {
+      const corners = [a];
+      for (let i = 1; i <= steps; i++) {
+        const next = a.clone().lerp(b, i / steps);
+        if (i < steps) next.add(new THREE.Vector3((rand() - 0.5) * sway, (rand() - 0.5) * 0.3, (rand() - 0.5) * sway));
+        const from = corners.at(-1), d = next.clone().sub(from);
+        const middle = from.clone().add(next).multiplyScalar(0.5).toArray(), rot = pointing(...d.toArray());
+        kit.add(rod(width * 3.4, width * 3.4, d.length() * 1.02, 6), '#4c12c4', { at: middle, rot, finish: 'glow' });
+        kit.add(rod(width, width, d.length() * 1.02, 5), '#cf9cff', { at: middle, rot, finish: 'glow' });
+        corners.push(next);
+      }
+      return corners;
+    };
+    const main = line(new THREE.Vector3((rand() - 0.5) * 3, 10, (rand() - 0.5) * 3), new THREE.Vector3(), 14, 0.017, 0.95);
+    for (const k of [3, 6, 9]) {
+      const from = main[k], out = rand() * Math.PI * 2;
+      line(from, from.clone().add(new THREE.Vector3(Math.cos(out) * 1.3, -1.9, Math.sin(out) * 1.3)), 4, 0.008, 0.6);
+    }
+    return kit.build({ glow: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }) }, false);
+  });
+}
+
 // The bands and pouch of the slingshot, stretched between the fork and wherever the pouch is.
 export function createBands(fork) {
   const group = new THREE.Group();

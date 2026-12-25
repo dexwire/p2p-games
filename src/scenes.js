@@ -1,6 +1,6 @@
 // The little films of the adventure: what everyone does in them, second by second. Rules only, no drawing: see theater.js.
 // The actors are real heroes in the real valley. The script holds their controllers, so they walk and fight like in the game.
-import { createFighter, step } from './sim.js';
+import { createFighter, step, strikeStorm } from './sim.js';
 import { ISLE } from './island.js';
 
 const [BLINX, SLEDGE, RANG, MUDDLETOP] = [0, 1, 2, 3];
@@ -88,22 +88,23 @@ export const SCENES = {
       [5.9, 'blinx', 'face', [31.8, -25]], [6.1, 'blinx', 'say', '💎 ❗', 1.1], [7.2, null, 'sound', 'ready'],
     ],
   },
-  // The volcano wakes up. Sledge sails away over the lava, and lands among friends.
+  // The volcano wakes up. Sledge sails off, strikes the giant below with lightning, and lands among friends with a thunderclap.
   sledge: {
     length: 9.5, where: 'hills',
     cast: {
-      sledge: { hero: SLEDGE, at: [76, 19, 1.4, 5] },
+      sledge: { hero: SLEDGE, at: [76, 19, 1.4, 5] }, giant: { rock: 'volcano', at: [59, 20.8, 0.9], hearts: 3 },
       blinx: { hero: BLINX, at: [4, 7.6, EAST] }, rang: { hero: RANG, at: [5.4, 12.6, EAST] }, muddletop: { hero: MUDDLETOP, at: [3.2, 10, EAST] },
     },
     shots: [
-      [0, { eye: [50, 7, 13], to: [48.5, 7, 13], look: 'sledge', fov: 56 }],
+      [0, { eye: [50, 7, 13], to: [48.5, 7, 13], look: 'sledge', fov: 60 }],
       [3.5, { eye: [0.4, 1.7, 13.6], to: [1, 1.6, 13], look: [6.6, 2.4, 8.4], lookTo: [6, 1.2, 9], fov: 52 }],
       [7.3, { eye: [-0.6, 3, 11], to: [-3, 9.5, 11], look: [7, 1.5, 9], lookTo: [24, 6, 12.4], fov: 52 }],
     ],
     cues: [
-      [0, 'sledge', 'glide', [44, 6, 18], 3.6, 5], [0.3, null, 'boom', [67, 5, 19]], [0.3, null, 'shake', 0.8], [0.9, null, 'boom', [69, 8, 24]], [1.3, 'sledge', 'say', '😱', 1.5], [1.4, null, 'boom', [66, 6, 15]], [1.4, null, 'shake', 0.8], [2.1, null, 'boom', [69, 9, 20]], [2.7, null, 'boom', [64, 6, 22]],
+      [0, 'sledge', 'glide', [44, 6, 18], 3.6, 5], [0.3, null, 'boom', [67, 5, 19]], [0.3, null, 'shake', 0.8], [0.9, null, 'boom', [69, 8, 24]], [0.8, 'sledge', 'say', '😱', 0.9], [1.4, null, 'boom', [66, 6, 15]], [1.4, null, 'shake', 0.6],
+      [1.2, 'giant', 'swing'], [1.85, 'sledge', 'storm'], [1.85, null, 'shake', 1], [2.7, null, 'boom', [69, 9, 20]],
       [3.45, 'sledge', 'put', [22, 4, 1.05]], [3.5, 'sledge', 'glide', [7.6, 0, 9.4], 1.5, 5], [3.7, 'blinx', 'say', '🦉 ❗', 1.1], [3.9, 'muddletop', 'jump'],
-      [5.05, null, 'shake', 0.6], [5.2, 'sledge', 'face', 'rang'], [5.5, 'sledge', 'say', '💜', 1.3], [5.6, 'rang', 'jump'], [5.7, 'blinx', 'jump'], [5.8, 'muddletop', 'jump'],
+      [5.05, 'sledge', 'special'], [5.36, null, 'shake', 0.9], [5.9, 'sledge', 'face', 'rang'], [6, 'sledge', 'say', '💜', 1.1], [6, 'rang', 'jump'], [6.1, 'blinx', 'jump'], [6.2, 'muddletop', 'jump'],
       [7.2, null, 'open'], [7.2, null, 'sound', 'ready'], [7.2, 'sledge', 'face', [74, 20]], [7.3, 'blinx', 'face', [74, 20]], [7.4, 'rang', 'face', [74, 20]], [7.5, 'muddletop', 'face', [74, 20]], [7.5, 'sledge', 'say', '🌋 ❗', 1.6],
     ],
   },
@@ -122,7 +123,7 @@ export const SCENES = {
       [0, null, 'open'], [0.1, 'muddletop', 'fly', [14.4, 0, 62], 1.1, 9], [0.4, 'rang', 'fly', [11, 0, 62.4], 1.2, 9], [0.8, 'blinx', 'fly', [9.4, 0, 61.8], 1.2, 9], [0.9, 'sledge', 'glide', [12.7, 0, 62.5], 1.9, 2],
       [2.9, 'blinx', 'face', [12, 54]], [2.95, 'sledge', 'face', [12, 54]], [3, 'rang', 'face', [12, 54]], [3.05, 'muddletop', 'face', [12, 54]],
       [3.7, null, 'sound', 'pay'], [3.7, null, 'gold', [9.6, 2, 62.6]], [3.9, 'blinx', 'jump'], [4, 'rang', 'say', '🎉', 1.6], [4.1, null, 'gold', [14.4, 2, 62.6]], [4.2, 'sledge', 'jump'], [4.3, 'muddletop', 'jump'], [4.5, 'sledge', 'say', '❤️', 1.7], [4.6, 'rang', 'jump'], [4.7, null, 'gold', [12, 2.6, 63]], [4.8, null, 'sound', 'pay'],
-      [5.1, 'blinx', 'attack'], [5.4, 'blinx', 'attack'], [5.7, 'blinx', 'attack'], [5.4, 'muddletop', 'jump'], [5.7, 'rang', 'jump'], [5.8, 'sledge', 'attack'],
+      [5.1, 'blinx', 'attack'], [5.4, 'blinx', 'attack'], [5.7, 'blinx', 'attack'], [5.4, 'muddletop', 'jump'], [5.7, 'rang', 'jump'], [5.6, 'sledge', 'special'],
       [6.9, null, 'gold', [8, 4, 62]], [6.9, null, 'sound', 'ready'], [7.2, 'blinx', 'jump'], [7.4, null, 'gold', [16, 4, 62]], [7.5, 'muddletop', 'jump'], [7.8, 'rang', 'jump'], [7.9, null, 'gold', [12, 5, 61]], [7.9, null, 'sound', 'pay'], [8.1, 'sledge', 'jump'], [8.4, 'blinx', 'jump'], [8.6, 'muddletop', 'jump'],
     ],
   },
@@ -161,7 +162,10 @@ export function createScene(name, land, { actors = [], act = {} } = {}) {
       emit('jump', f);
     },
     attack: (a) => { a.press = { ...a.press, attack: true }; },
+    /** The right button. */
     special: (a) => { a.press = { ...a.press, block: true }; },
+    /** Lightning straight away, also in mid-flight. */
+    storm: ({ fighter: f }) => strikeStorm(f, world),
     block: (a, seconds) => { a.guard = seconds; },
     go: (a, to) => Object.assign(a, { to, look: null }),
     face: (a, look) => Object.assign(a, { look, to: null }),

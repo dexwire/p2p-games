@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeHero, BOMB, COMBOS, createFighter, createWorld, edgeOf, step, STATS, TUNING } from '../src/sim.js';
+import { changeHero, BOMB, COMBOS, STORM, createFighter, createWorld, edgeOf, step, STATS, TUNING } from '../src/sim.js';
 import { createLand, Land, PATHS } from '../src/land.js';
 import { splitScreen } from '../src/layout.js';
 
@@ -105,17 +105,11 @@ test('players cannot hurt each other', () => {
 
 test('a slam costs a heart; blocking it saves the heart and dazes the monster', () => {
   for (const block of [false, true]) {
-    const [r, p] = [rock(5, 11, Math.PI), player(5, 13, 0, SLEDGE)];
+    const [r, p] = [rock(5, 11, Math.PI), player(5, 13, 0, MUDDLETOP)];
     run([r, p], [{}, { block }], 1.0);
     assert.equal(p.hearts, STATS.player.hearts - (block ? 0 : 1));
     assert.equal(r.stun > 0, block);
   }
-});
-
-test('blocking does not help against a slam from behind', () => {
-  const [r, p] = [rock(5, 11, Math.PI), player(5, 13, Math.PI, SLEDGE)];
-  run([r, p], [{}, { block: true }], ONE_SLAM);
-  assert.equal(p.hearts, STATS.player.hearts - 1);
 });
 
 test('the dome of the gnome also stops a slam from behind', () => {
@@ -126,7 +120,7 @@ test('the dome of the gnome also stops a slam from behind', () => {
 
 test('blocking draws only the closest monster, away from a nearer player', () => {
   const [near, far] = [rock(0, 6), rock(0, -6)];
-  const [friend, blocker] = [player(3, 6), player(-6, 7, 0, SLEDGE)];
+  const [friend, blocker] = [player(3, 6), player(-6, 7, 0, MUDDLETOP)];
   run([near, far, friend, blocker], [{}, {}, {}, {}], 0.1);
   assert.equal(near.taunter, null);
   run([near, far, friend, blocker], [{}, {}, {}, { block: true }], 0.5);
@@ -142,7 +136,7 @@ test('blocking draws only the closest monster, away from a nearer player', () =>
 
 test('the latest block wins, and a fallen monster passes the pull to the next', () => {
   const [a, b] = [rock(0, 6), rock(0, -8)];
-  const [p, q] = [player(-6, 7, 0, SLEDGE), player(6, 7, 0, SLEDGE)];
+  const [p, q] = [player(-6, 7, 0, MUDDLETOP), player(6, 7, 0, MUDDLETOP)];
   run([a, b, p, q], [{}, {}, { block: true }, {}], 0.2);
   run([a, b, p, q], [{}, {}, { block: true }, { block: true }], 0.2);
   assert.equal(a.taunter, q);
@@ -259,6 +253,41 @@ test('shots ignore monsters behind the hero and never hurt friends', () => {
   assert.equal(friend.hearts, STATS.player.hearts);
 });
 
+test('Sledge calls lightning that strikes monsters all around him and dazes them, once per rest', () => {
+  const p = player(5, 13, 0, SLEDGE);
+  const near = [rock(5, 9.5), rock(8.5, 15), rock(3, 16)], far = rock(5, 4);
+  const all = [p, ...near, far];
+  for (const r of near) r.stun = 0.1;
+  run(all, [{ block: true }], 0.45);
+  assert.equal(p.blocking, false);
+  for (const r of near) assert.ok(r.hearts === STATS.rock.hearts - STORM.hurts && r.stun > 0.5);
+  assert.equal(far.hearts, STATS.rock.hearts);
+  run(all, [{}], 0.1);
+  run(all, [{ block: true }], 0.6);
+  assert.equal(near[0].hearts, STATS.rock.hearts - STORM.hurts, 'has to rest first');
+});
+
+test('in the air, the lightning strikes the ground below Sledge', () => {
+  const [p, r] = [player(5, 13, 0, SLEDGE), rock(5, 13)];
+  Object.assign(p, { y: 9, grounded: false, gliding: true });
+  const world = { fighters: [p, r], events: [], shots: [], land: field };
+  r.stun = 9;
+  for (let i = 0; i < 25; i++) step(world, new Map([[p, { ...idle, block: true }]]), 1 / 60);
+  const storm = world.events.find((e) => e.type === 'storm');
+  assert.ok(storm.high && Math.abs(storm.y - field.height(p.x, p.z)) < 0.01 && storm.from > 7);
+  assert.equal(r.hearts, STATS.rock.hearts - STORM.hurts);
+  assert.ok(p.gliding && p.y > 7, 'still in the air');
+});
+
+test('changing hero in the middle of a throw does not set off the other one', () => {
+  const p = player(5, 13, 0, RANG);
+  const world = { fighters: [p], events: [], shots: [], land: field };
+  for (let i = 0; i < 4; i++) step(world, new Map([[p, { ...idle, block: true }]]), 1 / 60);
+  changeHero(p, SLEDGE, world.events);
+  for (let i = 0; i < 60; i++) step(world, new Map(), 1 / 60);
+  assert.ok(!world.events.some((e) => e.type === 'storm' || e.type === 'throw'));
+});
+
 test('a bomb flies in an arc and hurts every monster near the blast', () => {
   const [p, a, b, far] = [player(9, 9, 0, RANG), rock(9, 0), rock(11.5, 0), rock(9, -9)];
   run([p, a, b, far], [{ block: true }], BOMB.flight + 0.3);
@@ -357,9 +386,8 @@ test('changing hero keeps the place and hearts, and only the gnome has the dome'
   const p = player(5, 13);
   p.hearts = 2;
   changeHero(p, 3, []);
-  assert.deepEqual([p.hero, p.blocksAllRound, p.hearts, p.x], [3, true, 2, 5]);
+  assert.deepEqual([p.hero, p.hearts, p.x], [3, 2, 5]);
   changeHero(p, 0, []);
-  assert.equal(p.blocksAllRound, false);
 });
 
 test('a turned box pushes out along its own sides', () => {
@@ -415,7 +443,7 @@ test('nobody starts inside something', () => {
 test('monsters leave a hero in the village alone and cannot walk in', () => {
   const { r } = real.village;
   const monster = createFighter('rock', { x: r + 3, z: 0, yaw: Math.PI / 2, biome: 'forest' });
-  const p = player(r - 2, 0, 0, SLEDGE);
+  const p = player(r - 2, 0, 0, MUDDLETOP);
   run([monster, p], [{}, { block: true }], 6, real);
   assert.ok(Math.hypot(monster.x, monster.z) >= r + 1);
   assert.equal(p.hearts, STATS.player.hearts);
