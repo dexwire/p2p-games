@@ -1,6 +1,7 @@
 // The adventure: chapter by chapter, everyone plays one hero, learns their moves, and opens the next part of the valley
 // with one gathering and one combat quest. Rules only, no drawing.
 import { createTask } from './quests.js';
+import { NOVA } from './sim.js';
 
 const KEY = 'adventure-valley-campaign';
 
@@ -13,8 +14,8 @@ const [BLINX, SLEDGE, RANG, MUDDLETOP] = [0, 1, 2, 3];
  */
 export const CHAPTERS = [
   {
-    hero: MUDDLETOP, opens: ['field', 'forest'], signs: '🌼 🌳', picture: 'special',
-    start: { x: 6, z: 57, yaw: 0.35 }, lessons: ['walk', 'roll', 'shield', 'magic'], practice: { x: 9, z: 45, yaw: Math.PI, calm: true },
+    hero: MUDDLETOP, opens: ['field', 'forest'], signs: '🌼 🌳', picture: 'nova',
+    start: { x: 6, z: 57, yaw: 0.35 }, lessons: ['walk', 'roll', 'shield', 'nova', 'magic'], practice: { x: 9, z: 45, yaw: Math.PI, calm: true },
     tasks: [[14, 'forest', 'mushroom', 3], [14, 'forest', null, 1]],
   },
   {
@@ -23,7 +24,7 @@ export const CHAPTERS = [
     tasks: [[0, 'snow', 'herb', 3], [2, 'snow', null, 2]],
   },
   {
-    hero: BLINX, opens: ['crystal'], signs: '💎', picture: 'attack',
+    hero: BLINX, opens: ['crystal'], signs: '💎', picture: 'blaze',
     start: { x: 36, z: -19.6, yaw: 0, under: true }, lessons: ['jump', 'sword', 'dash'],
     tasks: [[12, 'crystal', 'ring', 3], [10, 'crystal', null, 2]],
   },
@@ -36,7 +37,7 @@ export const CHAPTERS = [
 ];
 export const BADGES = ['🌳', '❄️', '💎', '🌋', '🏝️'];
 
-/** button: which one to press, or the stick. sign: what it does. flying: only counts in the air. need: how often, or for how many metres or seconds. */
+/** button: which one to press, or the stick. sign: what it does. flying: only counts in the air. charge: how far the dome is loaded, until it goes off. need: how often, or for how many metres or seconds. */
 export const LESSONS = {
   walk: { button: 'stick', sign: '🚶', need: 9, dots: 3 },
   roll: { button: 'jump', sign: '🌀', need: 2, on: 'roll' },
@@ -47,10 +48,11 @@ export const LESSONS = {
   sword: { button: 'attack', sign: '⚔️', need: 3, on: 'swing' },
   hammer: { button: 'attack', sign: '🔨', need: 3, on: 'swing' },
   shield: { button: 'block', hold: true, sign: '🛡️', need: 1.2, dots: 3 },
+  nova: { button: 'block', hold: true, charge: true, sign: '🛡️ 💥', need: NOVA.hold, dots: 3, on: 'nova' },
   storm: { button: 'block', sign: '⚡', need: 2, on: 'storm' },
   skystorm: { button: 'block', flying: true, sign: '🦉 ⚡', need: 1, on: 'storm' },
   bomb: { button: 'block', sign: '💣', need: 2, on: 'throw' },
-  dash: { button: 'block', sign: '💨', need: 2, on: 'dash' },
+  dash: { button: 'block', sign: '💨 🔥', need: 2, on: 'blaze' },
 };
 
 /** The lessons of one player: { names, at: which one, done: how much of it }. */
@@ -61,7 +63,8 @@ export const lessonOf = (lessons) => LESSONS[lessons.names[lessons.at]] ?? null;
 export function learn(lessons, f, events, dt) {
   const lesson = lessonOf(lessons);
   if (!lesson) return false;
-  if (lesson.on) lessons.done += events.filter((e) => e.type === lesson.on && (lesson.on === 'hit' ? e.by : e.fighter) === f && (!lesson.flying || e.high)).length;
+  if (lesson.charge) lessons.done = events.some((e) => e.type === lesson.on && e.fighter === f) ? lesson.need : Math.min(f.charge, lesson.need * 0.99);
+  else if (lesson.on) lessons.done += events.filter((e) => e.type === lesson.on && (lesson.on === 'hit' ? e.by : e.fighter) === f && (!lesson.flying || e.high)).length;
   else if (lesson.hold) lessons.done += f.blocking ? dt : 0;
   else lessons.done += f.grounded ? Math.abs(f.speed) * dt : 0;
   if (lessons.done < lesson.need) return false;

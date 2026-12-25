@@ -164,7 +164,8 @@ export function createAudio(button, land) {
     else if (type === 'airjump') sound(fighter.gliding ? 'wings' : 'jump', event, { pitch: fighter.gliding ? 1 : 1.25 });
     else if (type === 'bounce') sound('bounce', event);
     else if (type === 'land') sound('land', event, { pitch: kind === 'rock' ? 0.6 : 1 });
-    else if (type === 'roll' || type === 'dash' || type === 'throw' || type === 'boom' || type === 'slam' || type === 'burn' || type === 'change' || type === 'call' || type === 'storm') sound(type, event);
+    else if (type === 'roll' || type === 'dash' || type === 'throw' || type === 'boom' || type === 'slam' || type === 'burn' || type === 'change' || type === 'call' || type === 'storm' || type === 'blaze' || type === 'singe' || type === 'nova') sound(type, event);
+    else if (type === 'charge') sound('charge', event, { pitch: event.count === 1 ? 1 : 1.26, spread: 0 });
     else if (type === 'whirl') sound('whirl', event, { wet: 0.3 });
     else if (type === 'lift' || type === 'board') sound('burner', event);
     else if (type === 'dock') sound('land', event);

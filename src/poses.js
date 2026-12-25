@@ -22,6 +22,8 @@ const BLINX = {
   run: pose(blinx, { x: 0.33, y: 0.68, z: 0.08, pitch: 0.3, yaw: -2.75, roll: SIDE, lx: -0.28, ly: 0.8, lz: -0.2, dip: 0.05, hp: -0.16, cp: -0.14, np: 0.2, rx: 0, rz: 0, fx: 0, fz: 0 }),
   air: pose(blinx, { x: 0.36, y: 0.95, z: -0.05, pitch: 1.1, yaw: -0.9, lx: -0.42, ly: 1.05, lz: -0.05, cp: -0.12, ry: 0.16, rz: -0.12, fy: 0.05, fz: 0.16 }),
   dash: pose(blinxReady, { x: 0.05, y: 0.9, z: -0.46, pitch: 0.02, yaw: 0.0, roll: SIDE, dip: 0.16, hp: -0.5, hy: -0.25, cy: 0.1, cp: -0.35, ny: 0.1, np: 0.75, ry: 0.12, rz: 0.36, fy: 0.05, fz: 0.12 }),
+  // Low and wide, the blade held out flat while everything turns
+  spin: pose(blinxReady, { x: 0.3, y: 0.8, z: -0.36, pitch: 0.04, yaw: -0.75, roll: -SIDE, dip: 0.2, hy: 0.1, hp: -0.1, cy: -0.1, cp: -0.12, ny: 0.3, rx: 0.12, rz: 0.1, ry: 0, fx: -0.12, fz: -0.14 }),
   swings: [
     // Right to left, stepping into it
     swing(blinxReady,

@@ -94,6 +94,36 @@ export function createThunderbolts() {
   });
 }
 
+/** A ring of flames, 1 m around and 1 m tall. Its material takes uTime in seconds and uPower from 0 to 1. */
+export function createFireRing() {
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uPower: { value: 0 } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false,
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec2 vUv; uniform float uTime, uPower;
+      const float AROUND = 22.0; // the pattern meets itself after this many cells
+      float hash(vec2 p) { p.x = mod(p.x, AROUND); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      void main() {
+        float x = vUv.x * AROUND, y = vUv.y;
+        // Tongues that lean back and climb
+        float tongue = noise(vec2(x + y * 2.2, y * 1.6 - uTime * 7.0)) * 0.65 + noise(vec2(x * 2.0 + y * 3.0, y * 3.5 - uTime * 11.0)) * 0.35;
+        float heat = tongue * 1.25 + 0.42 - y * 1.25 - (1.0 - uPower) * 0.9;
+        float a = smoothstep(0.12, 0.34, heat) * smoothstep(0.0, 0.22, y);
+        vec3 color = mix(vec3(0.85, 0.09, 0.02), vec3(1.0, 0.42, 0.04), smoothstep(0.18, 0.5, heat));
+        color = mix(color, vec3(1.0, 0.86, 0.38), smoothstep(0.6, 1.15, heat));
+        gl_FragColor = vec4(color, a * 0.92);
+        #include <colorspace_fragment>
+      }`,
+  });
+  // Wider at the top
+  return new THREE.Mesh(new THREE.CylinderGeometry(1.08, 0.94, 1, 72, 1, true).translate(0, 0.5, 0), material);
+}
+
 // The bands and pouch of the slingshot, stretched between the fork and wherever the pouch is.
 export function createBands(fork) {
   const group = new THREE.Group();

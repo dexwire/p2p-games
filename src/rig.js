@@ -1,7 +1,7 @@
 // Moves a hero. Every number of a pose is a small spring that chases the pose the hero should be in now.
 // That gives weight: moves start gently, overshoot a little and settle, and a blow simply kicks the springs.
 import * as THREE from '../vendor/three.module.js';
-import { DASH, BOMB, STORM, ROLL, swingOf } from './sim.js';
+import { DASH, BOMB, NOVA, SPIN, STORM, ROLL, swingOf } from './sim.js';
 import { DRESSED, SKIN } from './sculpt.js';
 import { itemById } from './cosmetics.js';
 import { KEYS, POSES } from './poses.js';
@@ -208,7 +208,7 @@ export function createRig(index, color, model) {
   const shoulders = [local('armR'), local('armL')], hipJoints = [local('legR'), local('legL')];
   const ankles = [clay.bones.footR.at, clay.bones.footL.at];
 
-  let walk = 0, stride = 0, guard = 0, air = 0, flip = 0, airJumps = 1, fly = 0, level = 0, bank = 0, beat = 0, dash = 0;
+  let walk = 0, stride = 0, guard = 0, air = 0, flip = 0, airJumps = 1, fly = 0, level = 0, bank = 0, beat = 0, dash = 0, charge = 0;
   let talk = 0;
   let fight = 0; // seconds left on guard
   let hearts = null, blink = 2, wince = 0, wasGrounded = true, fallSpeed = 0;
@@ -272,6 +272,9 @@ export function createRig(index, color, model) {
       }
       hearts = f.hearts;
       if (f.blockedFlash > 0.24) { kick('z', 2.2); kick('sz', 1.5); kick('cp', 3); }
+      // The dome bursts: he goes up on his toes, then down into his knees.
+      if (charge > NOVA.hold * 0.9 && f.charge === 0 && f.blocking) { kick('dip', 4); kick('y', -5); kick('cp', -6); }
+      charge = f.charge;
       if (f.grounded && !wasGrounded) { kick('dip', clamp(-fallSpeed * 0.2, 0, 2.6)); kick('cp', -clamp(-fallSpeed * 0.3, 0, 3)); kick('np', -2); }
       wasGrounded = f.grounded;
       fallSpeed = f.vy;
@@ -354,6 +357,13 @@ export function createRig(index, color, model) {
         const still = f.grounded ? planted : 0.3;
         for (let i = 0; i < 6; i++) goal[N.rx + i] = mix(feet[i], goal[N.rx + i], still);
       }
+      const whirling = f.spin > 0 && poses.spin;
+      if (whirling) {
+        const t = 1 - f.spin / SPIN.time;
+        goal.set(poses.spin);
+        spin = Math.PI * 4 * (1 - (1 - t) ** 1.6); // twice around, fast at first
+        strength = 60; bounce = 0.9; fight = FIGHT;
+      }
       if (f.stun > 0 && f.down === 0) {
         goal[N.cp] = 0.3; goal[N.np] = 0.25; goal[N.dip] += 0.05; goal[N.lx] -= 0.1; goal[N.ly] += 0.15;
       }
@@ -425,7 +435,7 @@ export function createRig(index, color, model) {
         -(v('cr') + v('hr')) * 0.6 + Math.sin(time * 0.5 + index) * 0.06 * calm, 'YXZ');
 
       // ---- Hands and weapon
-      const relaxed = attacking || f.blocking || f.dash > 0 ? 0 : 1;
+      const relaxed = attacking || whirling || f.blocking || f.dash > 0 ? 0 : 1;
       const cos = Math.cos(sway * relaxed), sin = Math.sin(sway * relaxed);
       const drop = hipsY - clay.bones.hips.at[1]; // the hands go up and down with the hips
       hand.set(v('x') * cos + v('z') * sin + v('sx') * 0.7, v('y') + drop * 0.8 + breathe * 0.006, v('z') * cos - v('x') * sin + v('sz') * 0.8 + step * 0.1 * stride * relaxed);
@@ -523,7 +533,7 @@ export function createRig(index, color, model) {
         }
         middle.position.y += fly * falling * depth * 0.1;
       }
-      ribbon?.update(frozen ? 0 : dt, (through >= 0 && through < 1.05) || f.dash > 0, attacking && f.combo === 2);
+      ribbon?.update(frozen ? 0 : dt, (through >= 0 && through < 1.05) || f.dash > 0 || whirling, whirling || (attacking && f.combo === 2));
       if (streak) {
         streak.group.visible = dash > 0.03;
         streak.power.value = dash * 0.9;
@@ -532,11 +542,13 @@ export function createRig(index, color, model) {
       if (dome) {
         const { mesh, uniforms } = dome;
         mesh.visible = guard > 0.02;
-        mesh.scale.setScalar(0.3 + guard * 0.85);
+        // It hums louder and shakes more, the closer it is to going off.
+        const full = charge / NOVA.hold, pulse = 0.5 + 0.5 * Math.sin(time * (6 + full * 26));
+        mesh.scale.setScalar((0.3 + guard * 0.85) * (1 + full * 0.1 + full * full * pulse * 0.05));
         mesh.position.y = 0.42;
         uniforms.uTime.value = time;
         uniforms.uPower.value = guard;
-        uniforms.uFlash.value = f.blockedFlash * 4;
+        uniforms.uFlash.value = f.blockedFlash * 4 + full * full * (0.12 + pulse * 0.4);
       }
       if (bolts) {
         // Crackles now and then, and all the time while fighting.

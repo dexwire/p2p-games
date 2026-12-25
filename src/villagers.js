@@ -34,8 +34,8 @@ const PEOPLE = [
   { say: '🗿 🚫 🔔 😌', folk: GOBLIN, cloth: '#54699a', hair: '#8a8f98', skin: '#7fa88a', holds: 'cane', size: 0.88, wears: { neck: 'scarf' } },
   // A fallen hero wakes up at a campfire
   { say: '💔 😴 🔥 😊', folk: GOBLIN, cloth: '#c4566a', hair: '#f0e8d8', size: 0.76, wears: { hat: 'flowers' } },
-  // Muddletop has a magic bubble. Can I have one?
-  { say: '🧙 🔮 😍 🙏', folk: GOBLIN, cloth: '#3f9a8a', hair: '#7a4a9a', skin: '#b4d69a', size: 0.52, wears: { hat: 'party' } },
+  // Muddletop's magic bubble goes off with a bang
+  { say: '🧙 🔮 💥 🤩', folk: GOBLIN, cloth: '#3f9a8a', hair: '#7a4a9a', skin: '#b4d69a', size: 0.52, wears: { hat: 'party' } },
   // The tailor sells things to wear
   { say: '🎩 👑 🧣 💰', folk: GOBLIN, cloth: '#7a4f9a', hair: '#2f2a3a', size: 0.84, wears: { hat: 'tophat' } },
   // Kobolds: monsters of crystal live next door
@@ -44,8 +44,8 @@ const PEOPLE = [
   { say: '🔥 🔨 🗡️ 😎', folk: KOBOLD, cloth: '#3a3f4a', leather: '#4a3a34', skin: '#a84a4a', holds: 'hammer', size: 0.94 },
   // Do not touch the treasure, it is ours
   { say: '👑 💰 ✋ 😠', folk: KOBOLD, cloth: '#4a8a9a', skin: '#6a9a8a', size: 0.72, wears: { hat: 'crown' } },
-  // Blinx is a kobold too, and we love them for it
-  { say: '🐉 🗡️ 😍 ❤️', folk: KOBOLD, cloth: '#c4465a', skin: '#c8a04a', size: 0.52 },
+  // Blinx dashes and spins with fire, and we love them for it
+  { say: '🐉 💨 🔥 😍', folk: KOBOLD, cloth: '#c4465a', skin: '#c8a04a', size: 0.52 },
   // Gnomes: come up, the stairs go round the tree
   { say: '👋 🌳 ⬆️ 😊', folk: GNOME, cloth: '#8a3f3a', hair: '#f2ede2', holds: 'cane', size: 0.76 },
   // We live on mushrooms and tea

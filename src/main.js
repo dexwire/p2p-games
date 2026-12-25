@@ -555,11 +555,11 @@ function update(dt, seconds) {
   for (const event of world.events) {
     effects.play(event);
     audio.play(event);
-    if (event.type === 'slam' || event.type === 'boom' || event.type === 'storm') players.forEach((p) => p.chase.bump(event.x, event.z));
-    if (event.type === 'hit' || event.type === 'block' || (event.type === 'finisher' && event.fighter.hero < 2)) {
+    if (event.type === 'slam' || event.type === 'boom' || event.type === 'storm' || event.type === 'nova') players.forEach((p) => p.chase.bump(event.x, event.z));
+    if (event.type === 'hit' || event.type === 'block' || event.type === 'blaze' || (event.type === 'finisher' && event.fighter.hero < 2)) {
       for (const p of players) {
         if (event.type === 'hit' && event.by === p.fighter) p.chase.impact((event.close ? 0.3 : 0.12) * event.hurts);
-        else if (event.fighter === p.fighter) p.chase.impact(event.type === 'finisher' ? 0.35 : 0.8);
+        else if (event.fighter === p.fighter) p.chase.impact(event.type === 'block' ? 0.8 : 0.35);
       }
     }
     // The last blow plays out in slow motion, unless that would hold up other players.
@@ -573,6 +573,7 @@ function update(dt, seconds) {
   });
   if (!players.length) lineup.forEach((v) => v.update(dt, seconds));
   shots.update(world.shots, seconds);
+  for (const f of world.fighters) if (f.fire) effects.flames(f, dt);
   effects.update(dt);
   environment.update(seconds, world.balloon);
   const [whirl] = land.ways.whirl;
@@ -632,7 +633,7 @@ function updateHud({ fighter: f, hud, wallet }, input) {
   }
   if (!debug) return;
   const n = (v) => v.toFixed(2);
-  const state = f.down > 0 ? 'down' : f.stun > 0 ? 'stunned' : f.dash > 0 ? 'dash' : f.gliding ? 'glide' : f.attackTime >= 0 ? 'attack' : f.blocking ? 'block' : f.grounded ? 'ground' : 'air';
+  const state = f.down > 0 ? 'down' : f.stun > 0 ? 'stunned' : f.dash > 0 ? 'dash' : f.spin > 0 ? 'spin' : f.gliding ? 'glide' : f.attackTime >= 0 ? 'attack' : f.blocking ? 'block' : f.grounded ? 'ground' : 'air';
   hud.pre.textContent = [
     input?.name ?? 'no input',
     `stick ${n(input?.x ?? 0)} ${n(input?.y ?? 0)}`,

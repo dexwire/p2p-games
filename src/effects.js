@@ -3,7 +3,8 @@ import * as THREE from '../vendor/three.module.js';
 import { boulder, softEdge } from './kit.js';
 import { HEROES, PLAYER_COLORS } from './heroes.js';
 import { random } from './noise.js';
-import { createThunderbolts } from './gear.js';
+import { createDome, createFireRing, createThunderbolts } from './gear.js';
+import { NOVA, SPIN } from './sim.js';
 
 const AHEAD = new THREE.Vector3(0, 0, 1);
 const along = new THREE.Vector3();
@@ -139,6 +140,8 @@ function createPictures(scene, land) {
   const shapes = createThunderbolts().map((group) => group.children[0]);
   let shape = 0;
   const bolts = pool(28, () => { const { geometry, material } = shapes[shape++ % shapes.length]; const o = new THREE.Mesh(geometry, material.clone()); o.frustumCulled = false; return o; }, 8);
+  const fires = pool(8, () => { const o = createFireRing(); o.frustumCulled = false; return o; }, 7);
+  const domes = pool(4, () => createDome(HEROES[3].color).mesh, 7);
   /** delay: seconds until it shows. */
   const start = (object, { delay = 0, ...item }) => {
     const old = live.findIndex((l) => l.object === object);
@@ -177,6 +180,31 @@ function createPictures(scene, land) {
       object.scale.set(wide, tall / 10, wide);
       // Bright, a short dip, and it fades
       start(object, { delay, life: 0.42, show: (o, t) => { o.material.opacity = t < 0.22 ? 1 : t < 0.34 ? 0.45 : ((1 - t) / 0.66) ** 1.3; } });
+    },
+    /** A ring of fire that whirls outwards. tall: height of the flames. */
+    fire(at, size, tall, delay) {
+      const object = fires(), turned = Math.random() * 6;
+      object.position.set(at.x, at.y - 0.1, at.z);
+      const { uTime, uPower } = object.material.uniforms;
+      start(object, { delay, life: 0.75, show: (o, t) => {
+        const out = 1 - (1 - Math.min(1, t * 1.7)) ** 2.4;
+        o.scale.set(size * (0.22 + 0.78 * out), tall * (0.55 + 0.45 * out), size * (0.22 + 0.78 * out));
+        o.rotation.y = turned + out * 2.4;
+        uTime.value = turned + t * 0.75;
+        uPower.value = t < 0.4 ? 1 : 1 - (t - 0.4) / 0.6;
+      } });
+    },
+    /** Muddletop's dome, as it bursts outwards. */
+    dome(at, size, life, delay) {
+      const object = domes();
+      object.position.set(at.x, at.y + 0.2, at.z);
+      const { uTime, uPower, uFlash } = object.material.uniforms;
+      start(object, { delay, life, show: (o, t) => {
+        o.scale.setScalar(size * (0.24 + 0.76 * (1 - (1 - t) ** 2.6)));
+        uTime.value = t * 4;
+        uPower.value = (1 - t) ** 1.2;
+        uFlash.value = 0.4 * (1 - t) ** 3;
+      } });
     },
     crack(at, size) {
       const object = cracks();
@@ -232,6 +260,7 @@ export function createEffects(scene, land) {
   };
   const MAGIC = ['#7ff0ff', '#3fc4b6', '#ffffff'];
   const STORMY = ['#b06cff', '#ffffff', '#7a3cff'];
+  const FLAMES = ['#ff7a1c', '#ffd36b', '#ff4a1c', '#ffb02c'];
   const DUST = ['#d8c6a0', '#c9b48a'];
   const STONE = ['#8a8378', '#a39a88', '#6e6860'];
   const puff = (at, count, speed, size) => burst(dust, count, at, { speed, up: 0.8, size, life: 0.7, gravity: 0, drag: 3.5, grow: 1.2, colors: DUST });
@@ -347,6 +376,45 @@ export function createEffects(scene, land) {
         burst(chips, 12, { x: at.x, y: at.y + 0.2, floor: at.y, z: at.z }, { speed: 5, up: 6, size: 0.09, life: 0.9, gravity: 16, colors: STONE });
         puff({ x: at.x, y: at.y + 0.15, z: at.z }, 14, 6, 0.28);
       }
+      if (event.type === 'spin') {
+        for (let i = 0; i < 2; i++) pictures.fire(at, 1.5 + i * 0.4, 1.1, i * 0.05);
+      }
+      if (event.type === 'blaze') {
+        pictures.fire(at, SPIN.blast + 0.3, 1.7, 0);
+        pictures.fire(at, SPIN.blast - 0.9, 1.3, 0.05);
+        pictures.wave(at, 10, '#ff8a2c', 0.45);
+        pictures.crack(at, 4.4);
+        flash({ x: at.x, y: at.y + 0.6, z: at.z }, 1.7, 0.2, '#ff8a2c');
+        // Sparks fly off sideways, the way the sword goes round.
+        for (let i = 0; i < 48; i++) {
+          const a = (i / 48) * Math.PI * 2, out = 0.9 + Math.random() * 0.8, fast = 6 + Math.random() * 5;
+          sparks.add({ x: at.x + Math.sin(a) * out, y: at.y + 0.4 + Math.random() * 0.9, z: at.z + Math.cos(a) * out, floor: at.y + 0.05,
+            vx: Math.cos(a) * fast + Math.sin(a) * 4, vy: 1 + Math.random() * 4, vz: -Math.sin(a) * fast + Math.cos(a) * 4,
+            size: 0.05 + Math.random() * 0.05, life: 0.35 + Math.random() * 0.35, gravity: 7, stretch: 4, color: FLAMES[i % 4] });
+        }
+        burst(dust, 12, { x: at.x, y: at.y + 0.3, z: at.z }, { speed: 6, up: 2, size: 0.3, life: 0.9, gravity: 0, drag: 2.5, grow: 1.4, colors: ['#5c5148', '#6e5a4c'] });
+      }
+      if (event.type === 'singe') {
+        burst(sparks, 18, { x: at.x, y: at.y + 1.4, z: at.z }, { speed: 2.4, up: 4, size: 0.1, life: 0.5, spread: 0.9, gravity: 3, colors: FLAMES });
+        pictures.star({ x: at.x, y: at.y + 1.7, z: at.z }, 1.7, '#ff9a3c');
+      }
+      if (event.type === 'charge') {
+        // The magic gathers: a ring of light on the ground, brighter every second.
+        pictures.wave(at, 2.6 + event.count, HEROES[3].color, 0.5);
+        burst(sparks, 10 + event.count * 8, { x: at.x, y: at.y + 0.2, z: at.z }, { speed: 0.5, up: 3 + event.count, size: 0.07, life: 0.55, spread: 1, gravity: 0, stretch: 2, colors: MAGIC });
+      }
+      if (event.type === 'nova') {
+        pictures.dome(at, NOVA.blast + 0.4, 0.6, 0);
+        pictures.dome(at, NOVA.blast - 1, 0.6, 0.09);
+        pictures.wave(at, 12, '#3fe0d0', 0.55);
+        pictures.wave(at, 7, '#d8fffa', 0.35);
+        pictures.star({ x: at.x, y: at.y + 1, z: at.z }, 3.6, '#aef6ff');
+        pictures.crack(at, 4.6);
+        flash({ x: at.x, y: at.y + 0.6, z: at.z }, 1.3, 0.2, '#3fc4e6');
+        burst(sparks, 60, { x: at.x, y: at.y + 0.6, z: at.z }, { speed: 10, up: 4, size: 0.08, life: 0.55, gravity: 5, stretch: 4, colors: MAGIC });
+        burst(chips, 12, { x: at.x, y: at.y + 0.2, floor: at.y, z: at.z }, { speed: 5, up: 6, size: 0.09, life: 0.9, gravity: 16, colors: STONE });
+        puff({ x: at.x, y: at.y + 0.15, z: at.z }, 14, 6.5, 0.26);
+      }
       if (event.type === 'burn') {
         burst(sparks, 26, at, { speed: 3, up: 6, size: 0.09, life: 0.6, gravity: 10, colors: ['#ff7a1c', '#ffd36b', '#ff4a1c'] });
         burst(dust, 8, at, { speed: 1.5, up: 2.5, size: 0.25, life: 0.9, gravity: 0, drag: 2, grow: 1.5, colors: ['#4a4040', '#6a5a55'] });
@@ -376,6 +444,15 @@ export function createEffects(scene, land) {
         const big = event.kind === 'rock';
         puff({ x: at.x, y: at.y + 0.3, z: at.z }, big ? 24 : 12, big ? 5 : 2.5, big ? 0.42 : 0.22);
         if (big) burst(chips, 26, { x: at.x, y: at.y + 1.3, floor: at.y, z: at.z }, { speed: 4, up: 5, size: 0.17, life: 1.3, spread: 0.7, gravity: 16, colors: STONE });
+      }
+    },
+    /** Flames on a monster that burns. Call every frame. */
+    flames({ x, y, z, stats: { radius, height } }, dt) {
+      for (let n = dt * 110; n > Math.random(); n--) {
+        const a = Math.random() * 6.3, up = Math.random();
+        const at = { x: x + Math.cos(a) * radius * (1.05 - up * 0.4), y: y + 0.2 + up * height * 0.85, z: z + Math.sin(a) * radius * (1.05 - up * 0.4), floor: -100 };
+        if (Math.random() < 0.12) dust.add({ ...at, y: at.y + 0.6, vx: 0, vy: 1.6, vz: 0, size: 0.18, life: 0.9, gravity: 0, grow: 1.5, color: '#4a4040' });
+        else sparks.add({ ...at, vx: 0, vy: 1.6 + Math.random() * 1.4, vz: 0, size: 0.05 + Math.random() * 0.06, life: 0.45, gravity: -2, stretch: 1.5, color: FLAMES[Math.floor(Math.random() * 4)] });
       }
     },
     /** Leaves a little something behind each flying shot. Call once per frame. */
