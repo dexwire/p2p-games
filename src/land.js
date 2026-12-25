@@ -1,8 +1,8 @@
 // The shape of the world: hills, biomes, paths, lava and everything that can be bumped into.
 // No rendering here. environment.js draws what this file lays out, and sim.js walks on it.
 import { createCaves } from './caves.js';
-import { ISLE, WHIRL, aloft, layIsland, layWays } from './island.js';
-import { edgeOf } from './sim.js';
+import { BALLOON_SPOT, ISLE, WHIRL, aloft, layIsland, layWays } from './island.js';
+import { edgeOf, topOf } from './sim.js';
 import { mix, noise, random, smooth } from './noise.js';
 
 const SIZE = 240; // the height map covers this many metres, one sample per metre
@@ -26,8 +26,8 @@ export class Land {
   #cells = [new Map(), new Map()]; // on the hills, and below
   #none = [];
 
-  constructor({ radius = 18, height, lava, colliders = [], village = { x: 1e6, z: 1e6, r: 0 }, havens = [village], caves = null, camps = [{ x: 0, z: 0 }], monsters = [], villagers = [], spawns = [] } = {}) {
-    Object.assign(this, { radius, village, havens, caves, camps, monsters, villagers, spawns, colliders });
+  constructor({ radius = 18, height, lava, colliders = [], village = { x: 1e6, z: 1e6, r: 0 }, havens = [village], caves = null, camps = [{ x: 0, z: 0 }], monsters = [], villagers = [], spawns = [], drums = [] } = {}) {
+    Object.assign(this, { radius, village, havens, caves, camps, monsters, villagers, spawns, drums, colliders });
     if (height) this.height = height;
     if (lava) this.lava = lava;
     for (const c of colliders) {
@@ -69,7 +69,7 @@ export class Land {
 
   /**
    * Obstacles around a point: { x, z, r } or { x, z, w, d, yaw }, and top and bottom, the heights of its sides.
-   * endless: too high to stand on, like a tree.
+   * endless: too high to stand on, like a tree. peak: a round, pointed roof, which is this high in the middle.
    */
   near(x, z, under = false) {
     return this.#cells[Number(under)].get(Math.floor(x / CELL) * 1000 + Math.floor(z / CELL)) ?? this.#none;
@@ -82,7 +82,7 @@ export class Land {
       const c = this.caves.sample(x, z);
       if (y - size < c.floor || (c.roofed && (c.d > -size || y + size > c.ceil))) return true;
     } else if (y - size < this.height(x, z)) return true;
-    return this.near(x, z, under).some((c) => !(see && c.thin) && y - size < c.top && y + size > (c.bottom ?? -Infinity) && edgeOf(c, x, z).dist < size);
+    return this.near(x, z, under).some((c) => !(see && c.thin) && y - size < topOf(c, x, z) && y + size > (c.bottom ?? -Infinity) && edgeOf(c, x, z).dist < size);
   }
 }
 
@@ -268,6 +268,8 @@ const MONSTERS = [
   ['volcano', 47, 22], ['volcano', 62, 46], ['volcano', 60, -12], ['volcano', 90, 30],
 ];
 
+const DRUM = 15.5; // how fast a drum throws heroes up: about 5 m
+
 const VILLAGERS = [[-5, -5], [6, -4], [9, 9], [-9, 9], [-12, -1], [13, -1], [17, -3], [-3, 21], [2, 4]];
 // Stays by the stall with the hats.
 const SHOPKEEPER = { x: -9.8, z: -5.6 };
@@ -282,6 +284,7 @@ export function createLand() {
   const rand = random(2024);
   const props = []; // drawn by environment.js
   const colliders = [];
+  const drums = []; // { x, y, z, r, speed }: they throw heroes up onto the roofs
   const taken = []; // { x, z, r } that new things must keep clear of
 
   const free = (x, z, r) => taken.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r);
@@ -290,8 +293,10 @@ export function createLand() {
     props.push({ y, yaw: rand() * Math.PI * 2, scale: 1, ...prop });
     if (collider) {
       // Tall things end somewhere, so that they are not in the way up on the owls' island.
-      const endless = collider.tall === undefined;
-      colliders.push({ x: prop.x, z: prop.z, ...collider, endless, top: endless ? Math.max(y + 14, ISLE.top - 6) : y + collider.tall });
+      // roof: heights of the edge and the middle of a roof to stand on.
+      const { roof, ...shape } = collider;
+      const endless = shape.tall === undefined && !roof;
+      colliders.push({ x: prop.x, z: prop.z, ...shape, endless, ...(roof && { peak: y + roof[1] }), top: roof ? y + roof[0] : endless ? Math.max(y + 14, ISLE.top - 6) : y + collider.tall });
     }
     return y;
   };
@@ -299,13 +304,13 @@ export function createLand() {
   // Village
   taken.push({ x: 0, z: 0, r: VILLAGE_FLAT });
   put({ kind: 'well', x: 0, z: 0, yaw: 0 }, { r: 1.35, tall: 1 });
-  for (const h of HOUSES) put(h, { r: 2.6 * h.scale });
+  for (const h of HOUSES) put(h, { r: 2.6 * h.scale, roof: [2.5 * h.scale, 5.2 * h.scale] });
   put({ kind: 'windmill', x: 11, z: 23.5, yaw: Math.atan2(11, 23.5) }, { r: 2.5 });
   put({ kind: 'stall', x: -8.5, z: -8, yaw: 0.8, seed: 0 }, { w: 3, d: 1.5, yaw: 0.8, tall: 1.05 });
   put({ kind: 'stall', x: 8.5, z: -9.5, yaw: -0.7, seed: 1 }, { w: 3, d: 1.5, yaw: -0.7, tall: 1.05 });
   for (const [x, z, s] of [[-13, 6.5, 1], [12.5, 5.5, 0.8], [13.2, 6.6, 0.7], [-6.5, -12.5, 0.9]]) put({ kind: 'barrel', x, z, scale: s }, { r: 0.45 * s, tall: 1 * s });
   for (const [x, z] of [[-6, 6], [6, 6], [-6, -4.5], [6.5, -5.5], [-19, 7], [18, 4], [-1.5, -17], [3, 21]]) put({ kind: 'lantern', x, z, yaw: 0 }, { r: 0.18 });
-  for (const [x, z, yaw] of [[-5.2, 13.4, 2.9], [5.2, 13.4, 3.4], [-15, 2, 1.5]]) put({ kind: 'totem', x, z, yaw, seed: x > 0 ? 1 : 0 }, { r: 0.4 });
+  for (const [x, z, yaw] of [[-7.4, 14.2, 2.9], [7.4, 14.6, 3.4], [-15, 2, 1.5]]) put({ kind: 'totem', x, z, yaw, seed: x > 0 ? 1 : 0 }, { r: 0.4 });
   put({ kind: 'cauldron', x: 6.8, z: 3.2, yaw: 0.5 }, { r: 0.75, tall: 1.1 });
   // Garden fences beside the south path
   for (let i = 0; i < 6; i++) {
@@ -313,10 +318,18 @@ export function createLand() {
       put({ kind: 'fence', x, z, yaw }, { w: 2, d: 0.2, yaw, tall: 0.95 });
     }
   }
+  // A drum by each hut, on whichever side has room
+  for (const h of HOUSES) {
+    const r = 2.6 * h.scale + 1.9, home = Math.atan2(-h.z, -h.x);
+    const spots = [0.85, -0.85, 1.3, -1.3, 1.8, -1.8].map((a) => ({ x: h.x + Math.cos(home + a) * r, z: h.z + Math.sin(home + a) * r }));
+    const busy = [...colliders, ...drums, { ...BALLOON_SPOT, r: 2.6 }];
+    addDrum(spots.find((s) => busy.every((c) => edgeOf(c, s.x, s.z).dist > 1.7)), height, DRUM);
+  }
   taken.push({ x: -11, z: 31, r: 9 });
   taken.push({ x: WHIRL.x, z: WHIRL.z, r: 9 }); // an open field for the whirlwind
   const isle = layIsland();
   props.push(...isle.props);
+  for (const s of isle.drums) addDrum(s, () => ISLE.top, DRUM);
   const ways = layWays(height);
   for (const end of ways.balloon) props.push({ kind: 'landing', ...end, yaw: 0.5, scale: 1 });
   colliders.push(...isle.colliders);
@@ -431,7 +444,11 @@ export function createLand() {
 
     // The colony: round huts around a fire, a forge, treasure and lights
     below({ kind: 'campfire', x: town.x, z: town.z, scale: 1.3 }, { r: 0.8, tall: 0.5 });
-    HUTS.forEach(([x, z, r], i) => below({ kind: 'burrow', x, z, yaw: Math.atan2(x - town.x, z - town.z), scale: r / 1.7, seed: i }, { r }));
+    HUTS.forEach(([x, z, r], i) => {
+      // The ceiling is low there, and a hero on the roof has to fit below it.
+      const { floor, ceil } = caves.sample(x, z), peak = Math.min(2.35 * (r / 1.7), ceil - floor - 1.8);
+      below({ kind: 'burrow', x, z, yaw: Math.atan2(x - town.x, z - town.z), scale: r / 1.7, seed: i }, { r, tall: Math.min(1.45, peak), peak: floor + peak });
+    });
     below({ kind: 'forge', x: 43.4, z: -23.4, yaw: Math.PI / 2 }, { w: 1.6, d: 2.2, tall: 1.2 });
     below({ kind: 'treasure', x: 27.8, z: -24.6, yaw: 0 }, { r: 1.1, tall: 0.7 });
     for (const [x, z] of [[33.2, -31], [40.6, -30.6], [28.4, -21.2], [43.2, -20.6]]) below({ kind: 'torch', x, z }, { r: 0.15 });
@@ -441,6 +458,13 @@ export function createLand() {
       if (caves.sample(x, z).d < -0.3 && !onRoad(x, z)) below({ kind: 'glowshroom', x, z, scale: 0.7 + rand() * 0.5, seed: i % 2 });
     }
     for (let i = 0; i < 9; i++) below({ kind: 'stalactite', hangs: true, x: town.x + Math.cos(i * 2.4) * (2 + i * 0.6), z: town.z + Math.sin(i * 2.4) * (2 + i * 0.6), scale: 0.3 + rand() * 0.25, seed: i % 5 });
+  }
+
+  function addDrum({ x, z }, floor, speed) {
+    const y = floor(x, z);
+    props.push({ kind: 'drum', x, y, z, yaw: x, scale: 1, seed: drums.length % 3 });
+    drums.push({ x, y: y + 0.28, z, r: 0.95, speed });
+    colliders.push({ x, z, r: 0.95, top: y + 0.28, bottom: y - 0.4 });
   }
 
   // In the way of someone who walks through a cavern from one tunnel to another
@@ -523,7 +547,7 @@ export function createLand() {
   const village = { x: 0, z: 0, r: VILLAGE_FLAT + 1 };
   const deck = height(TREE.x, TREE.z) + OAK_FORT.decks[0].up;
   return Object.assign(new Land({
-    radius: 109, height, lava, colliders, caves, village,
+    radius: 109, height, lava, colliders, caves, village, drums,
     havens: [village, { x: town.x, z: town.z, r: town.r + 5, under: true }, { x: TREE.x, z: TREE.z, r: 11 }],
     // The village camp is in front of the well.
     camps: [...camps.map((c, i) => (i ? c : { ...c, z: 7 })), { ...CRYSTAL_CAMP, r: 4, under: true }],

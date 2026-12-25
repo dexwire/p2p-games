@@ -159,3 +159,79 @@ test('the music sounds are in tune with each other', () => {
     assert.ok(Math.abs(cents) < 8, `${name} is ${cents.toFixed(1)} cents off`);
   }
 });
+
+test('one talk is enough: the arrow leads to every last thing, and never up the whirlwind', () => {
+  const land = createLand();
+  let seed = 7;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (const { giver, thing } of createQuests().filter((q) => q.thing)) {
+    const quests = createQuests(most); // four of everything
+    const quest = quests.find((q) => q.giver === giver);
+    const world = createWorld(land);
+    const from = world.fighters.filter((f) => f.kind === 'villager')[giver];
+    const f = createFighter('player', { x: from.x + 1, y: from.y + 0.1, z: from.z + 1, yaw: 0 }, 0);
+    const alone = { fighters: [f], events: [], shots: [], balloon: null, land };
+    talkTo(quest);
+    f.quest = quest;
+    let before = null, aside = 0;
+    for (let t = 0; t < 240 * 60 && quest.state === 'active'; t++) {
+      gather(quests, [f], land, random);
+      const goal = goalOf(quests, f, world.fighters, land);
+      f.hearts = 3;
+      // Someone who follows the arrow, and goes round whatever stops them
+      if (t % 60 === 0) {
+        if (before && Math.hypot(before.x - f.x, before.z - f.z) < 1.5) aside = 45;
+        before = { x: f.x, z: f.z };
+      }
+      f.yaw = Math.atan2(f.x - goal.via.x, f.z - goal.via.z) + (aside-- > 0 ? 1.2 : 0);
+      assert.ok(Math.hypot(f.x + 10, f.z - 55) > 1.7 || f.y > 20, 'blown away');
+      step(alone, new Map([[f, { x: 0, y: -1 }]]), 1 / 60);
+    }
+    assert.equal(quest.state, 'ready', `${thing}: ${quest.done} of ${quest.need}, stuck at ${f.x.toFixed()} ${f.y.toFixed()} ${f.z.toFixed()}`);
+  }
+});
+
+test('the arrow stays with the quest a hero took up', () => {
+  const land = createLand();
+  const quests = createQuests(most);
+  const world = createWorld(land);
+  const [near, far] = [quests.find((q) => q.biome === 'forest' && !q.thing), quests.find((q) => q.biome === 'volcano' && !q.thing)];
+  talkTo(near);
+  talkTo(far);
+  const f = createFighter('player', { x: -50, y: land.height(-50, 28), z: 28, yaw: 0 }, 0);
+  assert.equal(goalOf(quests, f, world.fighters, land).quest, near);
+  f.quest = far;
+  assert.equal(goalOf(quests, f, world.fighters, land).quest, far);
+});
+
+test('every hero gets onto the roofs with a drum, and can stand and walk there', () => {
+  const land = createLand();
+  const roofs = land.colliders.filter((c) => c.peak !== undefined && !c.under);
+  assert.equal(roofs.length, 10, 'six huts and four owl houses');
+  for (const drum of land.drums) {
+    const roof = roofs.reduce((a, b) => (Math.hypot(a.x - drum.x, a.z - drum.z) < Math.hypot(b.x - drum.x, b.z - drum.z) ? a : b));
+    for (let hero = 0; hero < 4; hero++) {
+      const yaw = Math.atan2(drum.x - roof.x, drum.z - roof.z);
+      const f = createFighter('player', { x: drum.x, y: drum.y, z: drum.z, yaw }, hero);
+      const world = { fighters: [f], events: [], shots: [], balloon: null, land };
+      for (let t = 0; t < 300; t++) {
+        const there = Math.hypot(f.x - roof.x, f.z - roof.z) < 0.6;
+        step(world, new Map([[f, { x: 0, y: there ? 0 : -1 }]]), 1 / 60);
+      }
+      assert.ok(f.grounded && f.y > roof.top, `hero ${hero} at ${f.y.toFixed(1)}, roof from ${roof.top.toFixed(1)}`);
+      assert.ok(Math.abs(f.y - roof.peak) < 0.6);
+    }
+  }
+});
+
+test('a double jump is enough for a goblin roof, and nobody gets through its walls', () => {
+  const land = createLand();
+  const roof = land.colliders.find((c) => c.peak !== undefined);
+  for (const jumps of [true, false]) {
+    const f = createFighter('player', { x: roof.x, y: 0, z: roof.z - roof.r - 2, yaw: Math.PI }, 0);
+    const world = { fighters: [f], events: [], shots: [], balloon: null, land };
+    for (let t = 0; t < 200; t++) step(world, new Map([[f, { x: 0, y: Math.hypot(f.x - roof.x, f.z - roof.z) < 0.6 ? 0 : -1, jump: jumps && (t === 5 || t === 25) }]]), 1 / 60);
+    assert.equal(f.y > roof.top, jumps);
+    if (!jumps) assert.ok(Math.hypot(f.x - roof.x, f.z - roof.z) >= roof.r);
+  }
+});

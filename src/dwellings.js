@@ -95,6 +95,23 @@ function hut({ seed }) {
   return kit;
 }
 
+// A big flat drum with a tight skin, to bounce on
+function drum({ seed }) {
+  const kit = new Kit();
+  const paint = ['#d8492f', '#3f8a78', '#7a4f9a'][seed];
+  kit.add(lathe([[0.8, -0.3], [0.93, 0.02], [0.9, 0.24]], 28), paint, { top: '#f2c14e' });
+  kit.add(rod(0.86, 0.86, 0.04, 28), '#f3e2bd', { at: [0, 0.27, 0] }).add(ring(0.88, 0.07), TIMBER, { at: [0, 0.25, 0], rot: [Math.PI / 2, 0, 0] });
+  // A star in the middle
+  for (let i = 0; i < 5; i++) kit.add(cone(0.13, 0.42, 3), paint, { at: round(0.24, i * 1.2566 + 0.3, 0.286), rot: [0, -(i * 1.2566 + 0.3), -Math.PI / 2], order: 'YXZ', scale: [0.08, 1, 1] });
+  kit.add(rod(0.2, 0.2, 0.02, 14), paint, { at: [0, 0.285, 0] });
+  for (let i = 0; i < 10; i++) {
+    const a = i * 0.6283;
+    kit.add(ball(8, 6), GOLD, { at: round(0.95, a, 0.22), scale: 0.055, finish: 'metal' });
+    beam(kit, round(0.95, a, 0.22), round(0.93, a + 0.31, -0.02), 0.025, '#f3e2bd');
+  }
+  return kit;
+}
+
 // A pole with painted faces, tusks and feathers
 function totem({ seed }) {
   const kit = new Kit().add(limb([[0, -0.3, 0], [0.04, 1.4, 0], [0, 3.1, 0]], [0.3, 0.26, 0.2], 10), '#7a5434', { top: '#a07448' });
@@ -363,4 +380,4 @@ function oakfort() {
   return kit;
 }
 
-export const DWELLINGS = { house: hut, totem, cauldron, cavemouth, crystals, stalactite, torch, glowshroom, burrow, forge, treasure, railing, gnomehut, oakfort };
+export const DWELLINGS = { house: hut, totem, drum, cauldron, cavemouth, crystals, stalactite, torch, glowshroom, burrow, forge, treasure, railing, gnomehut, oakfort };

@@ -2,14 +2,16 @@
 // Rules only, no drawing.
 // Everyone works on the same quests, and everyone gets the full pay.
 
+import { ISLE, WHIRL, reachOf } from './island.js';
 import { biomes } from './land.js';
+import { trailsOf } from './trail.js';
 
 export const BIOME_SIGNS = { forest: '🌳', snow: '❄️', volcano: '🌋', crystal: '💎', meadow: '🌼' };
 const COUNT_SIGNS = ['0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣'];
 const PAY = { forest: 10, snow: 15, volcano: 20, crystal: 25 }; // gold per monster
 export const THINGS = { mushroom: '🍄', herb: '🌿', ember: '🔥', ring: '💍', sunflower: '🌻', star: '⭐', book: '📘' };
 const THING_PAY = { mushroom: 5, herb: 7, ember: 9, ring: 11, sunflower: 5, star: 9, book: 10 }; // gold each
-const GRAB = 1.3; // metres from which a hero picks something up
+const GRAB = 1.6; // metres from which a hero picks something up
 const REST = 12; // seconds until someone has a new quest
 
 // [number of the villager in land.js, biome, what to gather there]. Without the last one it is a monster hunt.
@@ -63,7 +65,10 @@ function spotsOf(biome, land) {
   const height = (x, z) => land.height(x, z, under);
   const free = (x, z) => {
     const y = height(x, z);
-    if (Math.hypot(x, z) > land.radius - 4 || (biome === 'meadow' && Math.hypot(x - start.x, z - start.z) > 38) || land.under(x, y, z) !== under || land.lava(x, y, z)) return false;
+    if (Math.hypot(x, z) > land.radius - 4 || (biome === 'meadow' && Math.hypot(x - start.x, z - start.z) > 38)
+      || land.caves?.mouths.some((m) => Math.hypot(x - m.x, z - m.z) < 7) // not on the rocks over a cave opening
+      || Math.hypot(x - WHIRL.x, z - WHIRL.z) < 8 || // nobody should be blown away while picking a flower
+      land.under(x, y, z) !== under || land.lava(x, y, z)) return false;
     return [0.7, 1.4].every((up) => !land.solid(x, y + up, z, 0.6));
   };
   const queue = [];
@@ -76,7 +81,7 @@ function spotsOf(biome, land) {
     const share = under ? land.caves.shares(x, z).crystal : biomes(x, z)[biome];
     const y = height(x, z);
     const cool = [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].every(([dx, dz]) => !land.lava(x + dx, height(x + dx, z + dz), z + dz));
-    if (share > 0.7 && cool && !land.safe(x, y, z, 2) && land.monsters.every((m) => Math.hypot(m.x - x, m.z - z) > 4)) found.push({ x, y, z });
+    if (share > 0.7 && cool && (under || trailsOf(land).far({ x, z }, start) < Infinity) && !land.safe(x, y, z, 2) && land.monsters.every((m) => Math.hypot(m.x - x, m.z - z) > 4)) found.push({ x, y, z });
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const next = [x + dx, z + dz];
       if (seen.has(String(next)) || Math.abs(height(...next) - y) > 0.7) continue; // too steep
@@ -101,7 +106,9 @@ export function gather(quests, heroes, land, random = Math.random) {
       }
     }
     quest.items = quest.items.filter((item) => {
-      if (!heroes.some((f) => f.down === 0 && Math.abs(f.y - item.y) < 2 && Math.hypot(f.x - item.x, f.z - item.z) < GRAB)) return true;
+      const finder = heroes.find((f) => f.down === 0 && Math.abs(f.y - item.y) < 2 && Math.hypot(f.x - item.x, f.z - item.z) < GRAB);
+      if (!finder) return true;
+      finder.quest = quest;
       taken.push({ ...item, quest });
       return false;
     });
@@ -180,8 +187,18 @@ function upstairs(hero, goal, land) {
   return left > -1.1 && left <= 0 ? on(5.5, here - 0.5) : on(11, here);
 }
 
+// From the island to something on the ground: straight on, or if that lies right below, over the closest edge.
+function overEdge(hero, goal) {
+  const outside = (p, more) => Math.hypot(p.x - ISLE.x, p.z - ISLE.z) > reachOf(Math.atan2(p.z - ISLE.z, p.x - ISLE.x)) + more;
+  if (hero.y < ISLE.top - 1 || outside(hero, 1) || outside(goal, 3)) return goal;
+  const a = Math.atan2(hero.z - ISLE.z, hero.x - ISLE.x), r = reachOf(a) + 4;
+  return { x: ISLE.x + Math.cos(a) * r, z: ISLE.z + Math.sin(a) * r };
+}
+
 // The way to a goal. via: where to walk now. beam: where the light stands, at the goal or at the cave opening before it.
 function wayTo(hero, goal, land) {
+  // Looked up only for the goal that is chosen in the end.
+  const trail = (to) => () => trailsOf(land).next(hero, to);
   const below = land.under(hero.x, hero.y, hero.z), deep = land.under(goal.x, goal.y, goal.z);
   const straight = Math.hypot(goal.x - hero.x, goal.z - hero.z);
   const up = land.aloft(hero.x, hero.y, hero.z), high = land.aloft(goal.x, goal.y, goal.z);
@@ -192,23 +209,32 @@ function wayTo(hero, goal, land) {
     return wayTo(hero, ride, land);
   }
   // From the island, straight on and over the edge
-  if (up && !deep) return { via: goal, beam: goal, dist: straight };
+  if (up && !deep) return { via: high ? goal : overEdge(hero, goal), beam: goal, dist: straight };
   if (below && deep) return { via: land.caves.next(hero, goal), beam: goal, dist: straight };
-  if (!below && !deep && goal.y > hero.y - 1) {
+  // Up in the oak, or on the way there
+  if (!below && !deep && goal.y > hero.y - 1 && goal.y > land.height(goal.x, goal.z) + 2) {
+    const [foot] = land.stairs;
+    if (Math.hypot(goal.x - hero.x, goal.z - hero.z) > 16) return { via: trail(foot), beam: goal, dist: straight };
     const via = upstairs(hero, goal, land);
     if (via) return { via, beam: goal, dist: straight };
   }
-  if (below === deep) return { via: goal, beam: goal, dist: straight };
+  if (below === deep) return { via: trail(goal), beam: goal, dist: straight };
+  // In the open cutting in front of a cave it is only a walk from here.
+  if (below && !land.caves.sample(hero.x, hero.z).roofed) return { via: trail(goal), beam: goal, dist: straight };
   const outer = below ? goal : hero;
   // From the hills, first to the front of the opening and not to its roof.
   const doors = land.caves.mouths.map((m) => ({ x: m.x - m.dx * 4.5, y: m.y, z: m.z - m.dz * 4.5 }));
   const total = (d) => Math.hypot(d.x - hero.x, d.z - hero.z) + Math.hypot(d.x - goal.x, d.z - goal.z);
   const door = doors.reduce((a, b) => (total(b) < total(a) ? b : a));
   const close = Math.hypot(outer.x - door.x, outer.z - door.z) < 3;
-  return { via: below ? (Math.hypot(door.x - hero.x, door.z - hero.z) < 3 ? goal : land.caves.next(hero, door)) : door, beam: close && below ? goal : door, dist: total(door) };
+  return { via: below ? land.caves.next(hero, door) : trail(door), beam: close && below ? goal : door, dist: total(door) };
 }
 
-/** Where a hero should go now: the closest wanted monster or thing, or a villager who owes gold. Null without a quest. */
+/**
+ * Where a hero should go now: the closest wanted monster or thing, or a villager who owes gold. Null without a quest.
+ * hero.quest: the one they took up or gathered for last. It comes first until it is paid, so that the arrow doesn't
+ * lead off to another quest halfway through.
+ */
 export function goalOf(quests, hero, fighters, land) {
   const villagers = fighters.filter((f) => f.kind === 'villager');
   let goal = null;
@@ -220,7 +246,8 @@ export function goalOf(quests, hero, fighters, land) {
       goal = { x: at.x, y: at.y, z: at.z, ...way, quest };
     }
   };
-  for (const quest of quests) {
+  const going = quests.filter((q) => q.state === 'active' || q.state === 'ready');
+  for (const quest of going.includes(hero.quest) ? [hero.quest] : going) {
     if (quest.state === 'ready') offer(villagers[quest.giver], quest);
     if (quest.state !== 'active') continue;
     if (quest.thing) {
@@ -235,5 +262,6 @@ export function goalOf(quests, hero, fighters, land) {
       offer({ x: camp.x, y: land.height(camp.x, camp.z, camp.under), z: camp.z }, quest);
     }
   }
+  if (typeof goal?.via === 'function') goal.via = goal.via();
   return goal;
 }

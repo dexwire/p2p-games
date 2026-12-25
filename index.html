@@ -3,34 +3,25 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Bonk Buddies</title>
+  <title>Adventure Valley</title>
   <meta name="theme-color" content="#2b2a24">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icons/icon-192.png" type="image/png">
-  <link rel="apple-touch-icon" href="./icons/icon-192.png">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-title" content="Adventure Valley">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="description" content="Explore a valley full of caves, islands and quests together. A splitscreen game for kids, for 1 to 4 controllers.">
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./src/main.js"></script>
 </head>
 <body>
   <canvas id="game"></canvas>
   <div id="hud"></div>
-  <main id="title">
-    <h1>Bonk Buddies</h1>
-    <div class="panel">
-      <p class="join">Press <kbd class="a">A</kbd> to join</p>
-      <ul>
-        <li><kbd>Left stick</kbd> Move and turn</li>
-        <li><kbd class="a">A</kbd> Jump or roll</li>
-        <li><kbd class="x">X</kbd> Attack</li>
-        <li><kbd class="b">B</kbd> Special move</li>
-        <li><kbd class="y">Y</kbd> Next hero</li>
-      </ul>
-      <p class="keys">No controller? Press Space (WASD, F attack, G special, E hero) or Enter (arrows, . attack, / special, , hero).</p>
-    </div>
-  </main>
   <div id="map"><canvas width="160" height="160"></canvas></div>
-  <p id="join-hint" hidden>Press A to join</p>
+  <p id="join-hint" hidden></p>
+  <main id="menu" class="menu"></main>
   <p id="fault" hidden></p>
+  <button id="install" type="button" hidden>📲 Install</button>
   <button id="sound" type="button" aria-label="Sound on or off">🔇</button>
   <button id="fullscreen" type="button" aria-label="Toggle full screen">⛶</button>
 </body>

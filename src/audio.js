@@ -162,6 +162,7 @@ export function createAudio(button, land) {
     const hero = fighter?.kind === 'player' ? fighter.hero : -1;
     if (type === 'jump') sound('jump', event);
     else if (type === 'airjump') sound(fighter.gliding ? 'wings' : 'jump', event, { pitch: fighter.gliding ? 1 : 1.25 });
+    else if (type === 'bounce') sound('bounce', event);
     else if (type === 'land') sound('land', event, { pitch: kind === 'rock' ? 0.6 : 1 });
     else if (type === 'roll' || type === 'dash' || type === 'throw' || type === 'boom' || type === 'slam' || type === 'burn' || type === 'change') sound(type, event);
     else if (type === 'whirl') sound('whirl', event, { wet: 0.3 });

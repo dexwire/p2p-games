@@ -10,11 +10,15 @@ import { BIOME_SIGNS, createQuests, gather, goalOf, payOf, signOf, stepQuests, t
 import { board, canBoard } from './rides.js';
 import { createGuide, createSign } from './guide.js';
 import { createPickups } from './pickups.js';
+import { createMenu } from './menu.js';
+import { rings } from './buttons.js';
+import { trailsOf } from './trail.js';
 import { createShop } from './shop.js';
 import { saveWallets, walletOf } from './wallet.js';
 import { createAudio } from './audio.js';
 
 const land = createLand();
+trailsOf(land); // takes a moment, so better now than in the middle of the game
 const MAX_PLAYERS = land.spawns.length;
 const debug = new URLSearchParams(location.search).has('debug');
 
@@ -32,46 +36,47 @@ const pickups = createPickups(scene, land);
 const signs = villagers.map(() => createSign(scene));
 const audio = createAudio(document.querySelector('#sound'), land);
 
-// The heroes line up behind the title until someone joins.
-let lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i), i, scene));
-const players = []; // { device, fighter, chase, hud, wallet, shop, guide, outfit: what the hero wears now, looks: the heroes built so far }
+// The heroes line up behind the title menu.
+const lineup = HEROES.map((_, i) => createFighterView(createFighter('player', { x: i * 1.7 - 2.55, z: 9 + (i % 2) * 0.25, yaw: Math.PI - 0.22 }, i), i, scene));
+const players = []; // sorted by slot: { slot: 0 to 3, which gives the colour and the wallet, device, fighter, chase, hud, wallet, shop, guide, outfit: what the hero wears now, looks: the heroes built so far }
 const idleCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 200);
 
 const hudRoot = document.querySelector('#hud');
-const title = document.querySelector('#title');
+const benched = []; // players who left, by slot. They keep what was built for them, for when they come back.
 const joinHint = document.querySelector('#join-hint');
+joinHint.innerHTML = `${rings('jump')} ➕🎮`;
 
-function createHud(index) {
+function createHud() {
   const el = document.createElement('div');
   el.className = 'view';
-  el.innerHTML = '<div class="tag"><b></b><span class="hearts"></span><span class="gold"></span></div><div class="quests"></div><p class="talk" hidden><kbd class="x">X</kbd> <span></span></p><p class="place" hidden></p><p class="moves"></p><p class="lost" hidden>Controller lost. Turn it on and press A.</p><pre hidden></pre>';
+  el.innerHTML = `<div class="tag"><b></b><span class="hearts"></span><span class="gold"></span></div><div class="quests"></div><p class="talk" hidden>${rings('attack')} <span></span></p><p class="place" hidden></p><p class="moves"></p><p class="lost" hidden>🎮 Controller lost. Turn it on and press ${rings('jump')}</p><pre hidden></pre>`;
   el.querySelector('pre').hidden = !debug;
   hudRoot.append(el);
   return { el, name: el.querySelector('b'), hearts: el.querySelector('.hearts'), lost: el.querySelector('.lost'), pre: el.querySelector('pre'), moves: el.querySelector('.moves'), place: el.querySelector('.place'), placeName: 'village', gold: el.querySelector('.gold'), quests: el.querySelector('.quests'), talk: el.querySelector('.talk') };
 }
 
-function showHero({ fighter, hud }, index) {
-  hud.el.style.setProperty('--player', PLAYER_COLORS[index]);
-  hud.name.textContent = `P${index + 1} ${HEROES[fighter.hero].name}`;
+function showHero({ fighter, hud, slot }) {
+  hud.el.style.setProperty('--player', PLAYER_COLORS[slot]);
+  hud.name.textContent = `P${slot + 1} ${HEROES[fighter.hero].name}`;
   // What the buttons do for this hero, for a few seconds.
   const [a, x, b] = HEROES[fighter.hero].moves;
   const fresh = hud.moves.cloneNode();
-  fresh.innerHTML = `<kbd class="a">A</kbd> ${a} <kbd class="x">X</kbd> ${x} <kbd class="b">B</kbd> ${b}`;
+  fresh.innerHTML = `${rings('jump')} ${a} ${rings('attack')} ${x} ${rings('block')} ${b}`;
   hud.moves.replaceWith(fresh); // a new element starts its fade again
   hud.moves = fresh;
 }
 
-function swapHero(player, index) {
+function swapHero(player) {
   const { fighter } = player;
   if (fighter.down > 0) return;
   changeHero(fighter, (fighter.hero + 1) % HEROES.length, world.events);
   const at = world.fighters.indexOf(fighter);
   views[at].remove();
   // Built once and kept, so switching back and forth does not fill up memory.
-  views[at] = player.looks[fighter.hero] ??= createFighterView(fighter, index, scene, land);
+  views[at] = player.looks[fighter.hero] ??= createFighterView(fighter, player.slot, scene, land);
   views[at].show();
   views[at].wear(player.outfit);
-  showHero(player, index);
+  showHero(player);
 }
 
 function join(device, inputs) {
@@ -82,30 +87,88 @@ function join(device, inputs) {
     return;
   }
   if (players.length >= MAX_PLAYERS) return;
-  const index = players.length;
-  const fighter = createFighter('player', land.spawns[index], index);
-  fighter.player = index;
+  const slot = land.spawns.findIndex((_, i) => players.every((p) => p.slot !== i));
+  const player = benched[slot] ?? createPlayer(slot);
+  const { fighter } = player;
+  // Everyone sets off from the well.
+  Object.assign(fighter, createFighter('player', land.spawns[slot], fighter.hero), { player: slot, quest: null });
+  Object.assign(player, { device, held: true, leaving: true }); // whatever is still pressed belongs to the menu
   world.fighters.push(fighter);
-  const view = createFighterView(fighter, index, scene, land);
+  const view = player.looks[fighter.hero];
   views.push(view);
-  const wallet = walletOf(index);
-  const chase = createChaseCamera(fighter, land);
-  const hud = createHud(index);
-  const player = { looks: { [fighter.hero]: view }, device, fighter, chase, hud, wallet, outfit: wallet.wearing, walked: 0, held: false, leaving: false, guide: createGuide(index, chase.camera, scene, land) };
-  const dress = (wearing) => {
-    player.outfit = wearing;
-    views[world.fighters.indexOf(fighter)].wear(wearing);
-  };
-  player.shop = createShop(hud.el, wallet, dress, (sound) => audio.ui(sound));
+  view.show();
   players.push(player);
-  dress(wallet.wearing);
-  showHero(players[index], index);
-  title.hidden = true;
-  lineup.forEach((view) => view.remove());
-  lineup = [];
+  players.sort((a, b) => a.slot - b.slot);
+  player.dress(player.wallet.wearing);
+  showHero(player);
+  lineup.forEach((v) => v.remove());
   layout();
   keepScreenAwake();
 }
+
+// Takes a player out of the game. The others play on; without any, it is back to the title.
+function leave(player) {
+  const { fighter } = player;
+  if (player.shop.open) player.shop.close();
+  player.guide.update(fighter, null, 0, 0);
+  const at = world.fighters.indexOf(fighter);
+  world.fighters.splice(at, 1);
+  views.splice(at, 1)[0].remove();
+  for (const f of world.fighters) if (f.taunter === fighter) f.taunter = null;
+  players.splice(players.indexOf(player), 1);
+  benched[player.slot] = player;
+  player.hud.el.remove();
+  if (!players.length) {
+    lineup.forEach((v) => v.show());
+    menu.open('title');
+  }
+  layout();
+}
+
+function createPlayer(slot) {
+  const fighter = createFighter('player', land.spawns[slot], slot);
+  fighter.player = slot;
+  const view = createFighterView(fighter, slot, scene, land);
+  const wallet = walletOf(slot);
+  const chase = createChaseCamera(fighter, land);
+  const hud = createHud();
+  const player = { slot, looks: { [fighter.hero]: view }, device: null, fighter, chase, hud, wallet, outfit: wallet.wearing, walked: 0, held: false, leaving: false, guide: createGuide(slot, chase.camera, scene, land) };
+  player.dress = (wearing) => {
+    player.outfit = wearing;
+    views[world.fighters.indexOf(fighter)].wear(wearing);
+  };
+  player.shop = createShop(hud.el, wallet, player.dress, (sound) => audio.ui(sound));
+  return player;
+}
+
+const menu = createMenu(document.querySelector('#menu'), {
+  start(device) {
+    // With a mouse or a finger, the first controller gets to play, or else the keyboard.
+    const inputs = pollInputs();
+    join(device ?? inputs.keys().next().value, inputs);
+    menu.close();
+  },
+  resume() {
+    // The press that closes the menu should not start a special move.
+    for (const p of players) p.held = p.leaving = true;
+    menu.close();
+  },
+  leave(_, { player }) {
+    menu.close();
+    leave(player);
+    for (const p of players) p.held = p.leaving = true;
+  },
+  menu() {
+    menu.close();
+    for (const p of [...players]) leave(p);
+  },
+  quit() {
+    if (document.fullscreenElement) document.exitFullscreen();
+    menu.open('bye');
+    window.close(); // works in the installed app. A browser tab stays, with a goodbye.
+  },
+}, (name) => audio.ui(name));
+menu.open('title');
 
 // Controller input does not count as activity, so the screen could otherwise turn off mid-game.
 let wakeLock = null;
@@ -152,6 +215,7 @@ function layout() {
   rects = splitScreen(players.length, innerWidth, innerHeight);
   players.forEach(({ hud }, i) => {
     const r = rects[i];
+    if (hudRoot.children[i] !== hud.el) hudRoot.insertBefore(hud.el, hudRoot.children[i]); // in the order of the views
     Object.assign(hud.el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   });
   document.body.dataset.players = players.length;
@@ -159,7 +223,7 @@ function layout() {
 }
 addEventListener('resize', layout);
 
-// What this player can do here with X: { villager, quest }, { villager, shop } or { ride }. Null if there is nothing.
+// What this player can do here with the left button: { villager, quest }, { villager, shop } or { ride }. Null if there is nothing.
 function businessOf({ fighter: f }) {
   if (f.down > 0 || f.ride) return null;
   let found = null;
@@ -189,6 +253,7 @@ function doBusiness(player, { villager, quest, ride }) {
   }
   const pay = payOf(quest);
   const result = talkTo(quest);
+  player.fighter.quest = result === 'accept' ? quest : null;
   audio.ui(result);
   if (result !== 'pay') return;
   effects.pay(villager);
@@ -230,12 +295,24 @@ function visitVillage(player, state, dt) {
 
 function update(dt, seconds) {
   const inputs = pollInputs();
+  const inMenu = menu.page !== null;
+  if (inMenu) menu.update(inputs, dt);
+  else {
+    const who = players.find((p) => inputs.get(p.device)?.start);
+    if (who) menu.pause({ player: who, device: who.device, color: PLAYER_COLORS[who.slot], name: `P${who.slot + 1} ${HEROES[who.fighter.hero].name}` }, inputs);
+  }
+  if (menu.page && players.length) {
+    // Everything holds still behind the pause menu, but the wind.
+    environment.update(seconds, world.balloon);
+    audio.update(dt, players.map((p) => p.fighter), world);
+    return;
+  }
   const used = new Set(players.map((p) => p.device));
   const joinedNow = new Set();
   for (const [device, state] of inputs) {
-    if (state.jump && !used.has(device)) {
+    if (!inMenu && (state.jump || state.start) && !used.has(device)) {
       join(device, inputs);
-      joinedNow.add(device); // the press that joins should not also jump
+      joinedNow.add(device); // the press that joins should not also jump, or open the menu
     }
   }
 
@@ -245,7 +322,7 @@ function update(dt, seconds) {
     if (state && !joinedNow.has(p.device)) byFighter.set(p.fighter, state);
   }
 
-  players.forEach((p, i) => { if (byFighter.get(p.fighter)?.swap) swapHero(p, i); });
+  players.forEach((p) => { if (byFighter.get(p.fighter)?.swap) swapHero(p); });
 
   players.forEach((p) => {
     const state = byFighter.get(p.fighter);
@@ -288,7 +365,7 @@ function update(dt, seconds) {
     const f = world.fighters[i];
     v.update(dt, seconds, players.length ? Math.min(...players.map((p) => Math.hypot(p.fighter.x - f.x, p.fighter.z - f.z))) : 0);
   });
-  lineup.forEach((v) => v.update(dt, seconds));
+  if (!players.length) lineup.forEach((v) => v.update(dt, seconds));
   shots.update(world.shots, seconds);
   effects.update(dt);
   environment.update(seconds, world.balloon);
@@ -323,7 +400,8 @@ function update(dt, seconds) {
 function updateHud({ fighter: f, hud, wallet }, input) {
   const gold = `💰 ${wallet.gold}`;
   if (hud.gold.textContent !== gold) hud.gold.textContent = gold;
-  const list = quests.filter((q) => q.state === 'active' || q.state === 'ready')
+  // The one the arrow follows comes first.
+  const list = quests.filter((q) => q.state === 'active' || q.state === 'ready').sort((a, b) => (b === f.quest) - (a === f.quest))
     .map((q) => (q.state === 'ready' ? `${BIOME_SIGNS[q.biome]} ${signOf(q)} ✅ 💰` : `${BIOME_SIGNS[q.biome]} ${signOf(q)} ${q.done}/${q.need}`));
   if (hud.quests.dataset.list !== list.join()) {
     hud.quests.dataset.list = list.join();
@@ -387,6 +465,21 @@ fullscreenButton.addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else document.documentElement.requestFullscreen().catch(() => {});
   fullscreenButton.blur(); // so Space and Enter go back to the game
+});
+
+// The browser tells when the game can be put on the home screen or the desktop, like an app.
+const installButton = document.querySelector('#install');
+let installer = null;
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installer = e;
+  installButton.hidden = false;
+});
+addEventListener('appinstalled', () => { installButton.hidden = true; });
+installButton.addEventListener('click', () => {
+  installButton.blur();
+  installButton.hidden = true; // a prompt can be shown only once
+  installer?.prompt();
 });
 
 // Shows a fault on screen, so that it can be reported instead of looking like a mystery freeze.
