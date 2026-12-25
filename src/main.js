@@ -58,10 +58,9 @@ function createHud() {
 function showHero({ fighter, hud, slot }) {
   hud.el.style.setProperty('--player', PLAYER_COLORS[slot]);
   hud.name.textContent = `P${slot + 1} ${HEROES[fighter.hero].name}`;
-  // What the buttons do for this hero, for a few seconds.
-  const [a, x, b] = HEROES[fighter.hero].moves;
+  // What this hero can do, for a few seconds.
   const fresh = hud.moves.cloneNode();
-  fresh.innerHTML = `${rings('jump')} ${a} ${rings('attack')} ${x} ${rings('block')} ${b}`;
+  fresh.innerHTML = HEROES[fighter.hero].moves.map((move) => `<span>${move}</span>`).join('');
   hud.moves.replaceWith(fresh); // a new element starts its fade again
   hud.moves = fresh;
 }
