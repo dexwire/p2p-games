@@ -25,6 +25,8 @@ The menu offers both. **Adventure** is chosen at first, until someone has finish
 | 4 | Sledge | The volcano |
 | 5 | Any | The way up to the owls' island. Getting there ends the adventure |
 
+Six short films tell the story: the opening, one at the start of each hero's chapter, and the ending. The heroes in them are the real ones, in the real valley, and they speak in emoji. To skip a film, **hold** the bottom button (or the skip button on the screen) for about a second until the bar is full. A tap does nothing. The scripts are in `src/scenes.js`.
+
 Walls of light stand around the closed sections, and the round map shows them dark. The adventure is saved on the device after every quest. **Free play** has every hero, place and quest from the start.
 
 ## The map

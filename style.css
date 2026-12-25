@@ -109,7 +109,7 @@ body:not([data-menu="title"]) #install { display: none; }
 .lesson .dots .full { border-color: #3a9d4a; background: #5fce6c; }
 .lesson .tap .lit { animation: press 1s infinite; }
 .lesson .twice .lit { animation: press-twice 1.6s infinite; }
-.lesson .hold .lit { animation: press-long 2.6s infinite; }
+:is(.lesson, #scene) .hold .lit { animation: press-long 2.6s infinite; }
 .lesson .stick i { animation: lean 3s ease-in-out infinite; }
 @keyframes press { 0%, 45%, 100% { scale: 1.18; } 22% { scale: 0.75; background: #fff; } }
 @keyframes press-twice { 0%, 20%, 28%, 48%, 100% { scale: 1.18; } 10%, 38% { scale: 0.75; background: #fff; } }
@@ -126,3 +126,14 @@ body:not([data-menu="title"]) #install { display: none; }
 .badges .won { background: #5fce6c; }
 .badges .now { background: #ffd76b; outline: 5px solid #fff; }
 .view.learning .quests, [data-menu="chapter"] .moves { visibility: hidden; }
+
+/* The films of the adventure, between two black bars. */
+#scene { position: fixed; inset: 0; border: solid #120f16; border-width: 7vh 0; pointer-events: none; }
+#scene .dark { position: absolute; inset: 0; background: #120f16; }
+[data-scene] :is(#map, #join-hint, #install) { display: none; }
+.skip { position: absolute; right: 16px; bottom: 14px; display: flex; align-items: center; gap: 10px; padding: 6px 20px 6px 8px; border: 0; border-radius: 99px; overflow: hidden; background: #fbf4e2b3; color: #2b2a24; font: inherit; font-size: clamp(24px, 5vmin, 38px); line-height: 1; cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
+.skip .rings { font-size: clamp(40px, 8vmin, 60px); }
+.skip > :not(i) { position: relative; }
+/* Fills up while the button is held. */
+.skip > i { position: absolute; inset: 0; background: #ffb81f; transform: scaleX(var(--held, 0)); transform-origin: left; }
+.skip.held .lit { animation: none; }

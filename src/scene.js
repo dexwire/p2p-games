@@ -55,6 +55,8 @@ export function createFighterView(fighter, index, scene, land) {
       scene.add(model.root);
       if (ring) scene.add(ring);
     },
+    /** Until the next cull. */
+    hide() { model.root.visible = false; },
     remove() {
       scene.remove(model.root);
       if (ring) scene.remove(ring);
