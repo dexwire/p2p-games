@@ -163,7 +163,11 @@ export function createAudio(button, land) {
     else if (type === 'windup' || type === 'taunt') sound('growl', event, { pitch: type === 'taunt' ? 1.15 : 0.95 });
     else if (type === 'shoot') sound(event.shot === 'magic' ? 'magic' : 'sling', event);
     else if (type === 'fizzle') sound(event.shot === 'magic' ? 'hitMagic' : 'hitPebble', event, { gain: 0.4 });
-    else if (type === 'hit') sound(kind === 'player' ? 'hitHero' : HITS[event.by.hero] ?? 'hitHammer', event);
+    else if (type === 'hit') {
+      sound(kind === 'player' ? 'hitHero' : HITS[event.by.hero] ?? 'hitHammer', event, { pitch: 1.06 - event.hurts * 0.07 });
+      // A deep thump under the heavy ones
+      if (kind === 'rock' && event.close && event.hurts > 1) sound('slam', event, { gain: 0.55, pitch: 1.3 });
+    }
     else if (type === 'block') sound(fighter.blocksAllRound ? 'dome' : 'block', event);
     else if (type === 'down') sound(kind === 'rock' ? 'crumble' : 'heroDown', event);
     else if (type === 'return') sound(kind === 'rock' ? 'rise' : 'heroBack', event);

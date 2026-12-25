@@ -2,6 +2,10 @@
 import * as THREE from '../vendor/three.module.js';
 import { boulder, softEdge } from './kit.js';
 import { HEROES, PLAYER_COLORS } from './heroes.js';
+import { random } from './noise.js';
+
+const AHEAD = new THREE.Vector3(0, 0, 1);
+const along = new THREE.Vector3();
 
 class Pool {
   #next = 0;
@@ -21,13 +25,14 @@ class Pool {
     scene.add(this.mesh);
   }
 
-  add({ x, y, z, floor, vx, vy, vz, size, life, gravity, drag = 0, grow = 0, color }) {
+  /** stretch: how much longer than wide a piece is, along its path. */
+  add({ x, y, z, floor, vx, vy, vz, size, life, gravity, drag = 0, grow = 0, stretch = 0, color }) {
     const i = this.#next;
     this.#next = (i + 1) % this.items.length;
     const item = this.items[i];
     item.p.set(x, y, z);
     item.v.set(vx, vy, vz);
-    Object.assign(item, { floor, size, life, age: 0, gravity, drag, grow, spin: Math.random() * 12 - 6 });
+    Object.assign(item, { floor, size, life, age: 0, gravity, drag, grow, stretch, spin: Math.random() * 12 - 6 });
     this.mesh.setColorAt(i, new THREE.Color(color));
     this.mesh.instanceColor.needsUpdate = true;
   }
@@ -51,7 +56,12 @@ class Pool {
         }
         d.position.copy(item.p);
         d.rotation.set(item.age * item.spin, item.age * item.spin * 0.7, 0);
-        d.scale.setScalar(item.size * (1 + item.grow * t) * Math.min(1, (1 - t) * 2.5));
+        const size = item.size * (1 + item.grow * t) * Math.min(1, (1 - t) * 2.5);
+        d.scale.setScalar(size);
+        if (item.stretch) {
+          d.quaternion.setFromUnitVectors(AHEAD, along.copy(item.v).normalize());
+          d.scale.set(size * 0.55, size * 0.55, size * (1 + item.stretch * Math.min(1, item.v.length() / 7)));
+        }
       }
       d.updateMatrix();
       this.mesh.setMatrixAt(i, d.matrix);
@@ -60,7 +70,128 @@ class Pool {
   }
 }
 
-export function createEffects(scene) {
+// A drawing that is made once: size in pixels, draw(context, size).
+function picture(size, draw) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  draw(canvas.getContext('2d'), size);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+// Flat pictures that grow and fade: impact stars, shock waves and cracks in the ground.
+function createPictures(scene, land) {
+  const star = picture(256, (c, s) => {
+    c.translate(s / 2, s / 2);
+    for (let i = 0; i < 14; i++) {
+      const long = i % 2 ? 60 + (i * 37) % 30 : 95 + (i * 53) % 32;
+      c.rotate((Math.PI * 2) / 14);
+      c.fillStyle = c.createRadialGradient(0, 0, 0, 0, 0, long);
+      c.fillStyle.addColorStop(0, '#ffffff');
+      c.fillStyle.addColorStop(1, '#ffffff00');
+      c.beginPath();
+      c.moveTo(-9, 0); c.lineTo(0, -long); c.lineTo(9, 0);
+      c.fill();
+    }
+    const glow = c.createRadialGradient(0, 0, 0, 0, 0, 62);
+    glow.addColorStop(0, '#ffffff'); glow.addColorStop(0.35, '#ffffffb0'); glow.addColorStop(1, '#ffffff00');
+    c.fillStyle = glow;
+    c.fillRect(-70, -70, 140, 140);
+  });
+  const wave = picture(256, (c, s) => {
+    const g = c.createRadialGradient(s / 2, s / 2, s * 0.2, s / 2, s / 2, s / 2);
+    g.addColorStop(0, '#ffffff00'); g.addColorStop(0.72, '#ffffff30'); g.addColorStop(0.9, '#ffffff'); g.addColorStop(1, '#ffffff00');
+    c.fillStyle = g;
+    c.fillRect(0, 0, s, s);
+  });
+  const crack = picture(512, (c, s) => {
+    const rand = random(12);
+    c.translate(s / 2, s / 2);
+    const scorch = c.createRadialGradient(0, 0, 0, 0, 0, s * 0.42);
+    scorch.addColorStop(0, '#1a120cb0'); scorch.addColorStop(0.35, '#1a120c50'); scorch.addColorStop(1, '#1a120c00');
+    c.fillStyle = scorch;
+    c.fillRect(-s / 2, -s / 2, s, s);
+    c.strokeStyle = '#140d08';
+    c.lineCap = 'round';
+    const branch = (x, y, a, length, width) => {
+      while (length > 0 && width > 0.6) {
+        const l = 12 + rand() * 20;
+        const nx = x + Math.cos(a) * l, ny = y + Math.sin(a) * l;
+        c.lineWidth = width;
+        c.beginPath(); c.moveTo(x, y); c.lineTo(nx, ny); c.stroke();
+        if (rand() < 0.3) branch(nx, ny, a + (rand() - 0.5) * 2, length * 0.45, width * 0.6);
+        x = nx; y = ny; a += (rand() - 0.5) * 0.9; length -= l; width *= 0.88;
+      }
+    };
+    for (let i = 0; i < 11; i++) branch(0, 0, (i / 11) * Math.PI * 2 + rand() * 0.4, s * (0.26 + rand() * 0.2), 10);
+  });
+
+  const live = [];
+  const pool = (count, make, order = 0) => { const items = Array.from({ length: count }, () => { const o = make(); o.visible = false; o.renderOrder = order; scene.add(o); return o; }); let next = 0; return () => items[next = (next + 1) % count]; };
+  const basic = (map, options) => ({ map, transparent: true, depthWrite: false, toneMapped: false, ...options });
+  const stars = pool(20, () => new THREE.Sprite(new THREE.SpriteMaterial(basic(star, { blending: THREE.AdditiveBlending, depthTest: false }))), 9);
+  const plane = new THREE.PlaneGeometry(1, 1, 8, 8).rotateX(-Math.PI / 2);
+  const ground = { polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 };
+  const waves = pool(10, () => new THREE.Mesh(plane, new THREE.MeshBasicMaterial(basic(wave, { ...ground, blending: THREE.AdditiveBlending }))));
+  const cracks = pool(10, () => new THREE.Mesh(plane.clone(), new THREE.MeshBasicMaterial(basic(crack, ground))));
+  const start = (object, item) => {
+    const old = live.findIndex((l) => l.object === object);
+    if (old >= 0) live.splice(old, 1);
+    object.visible = true;
+    live.push({ object, age: 0, ...item });
+  };
+  const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3(), turn = new THREE.Quaternion();
+  const lay = (object, { x, y, z }) => {
+    const floor = land.height(x, z), e = 0.5;
+    normal.set(land.height(x - e, z) - land.height(x + e, z), 2 * e, land.height(x, z - e) - land.height(x, z + e)).normalize();
+    object.position.set(x, Math.max(floor, y - 0.6 > floor ? y : floor) + 0.05, z);
+    object.quaternion.setFromUnitVectors(up, normal);
+  };
+  return {
+    star(at, size, color) {
+      const object = stars();
+      object.position.set(at.x, at.y, at.z);
+      object.material.color.set(color);
+      object.material.rotation = Math.random() * 6;
+      start(object, { life: 0.17, show: (o, t) => { o.scale.setScalar(size * (0.55 + 0.75 * Math.min(1, t * 3))); o.material.opacity = 0.8 * (1 - t * t); } });
+    },
+    wave(at, size, color, life = 0.38) {
+      const object = waves();
+      lay(object, at);
+      object.position.y += 0.08;
+      object.material.color.set(color);
+      start(object, { life, show: (o, t) => { const s = size * (0.2 + 0.8 * (1 - (1 - t) ** 3)); o.scale.set(s, 1, s); o.material.opacity = (1 - t) ** 1.4 * 0.9; } });
+    },
+    crack(at, size) {
+      const object = cracks();
+      lay(object, at);
+      object.quaternion.multiply(turn.setFromAxisAngle(up, Math.random() * 6));
+      // Follows bumps in the ground
+      object.scale.set(size, 1, size);
+      object.updateMatrixWorld();
+      const p = object.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) {
+        p.setY(i, 0);
+        normal.fromBufferAttribute(p, i).applyMatrix4(object.matrixWorld);
+        p.setY(i, Math.max(-0.4, Math.min(0.4, land.height(normal.x, normal.z) + 0.04 - normal.y)));
+      }
+      p.needsUpdate = true;
+      start(object, { life: 4, show: (o, t) => { o.material.opacity = Math.min(1, (1 - t) * 2.2) * 0.85; } });
+    },
+    update(dt) {
+      for (let i = live.length - 1; i >= 0; i--) {
+        const item = live[i];
+        item.age += dt;
+        const t = item.age / item.life;
+        if (t >= 1) { item.object.visible = false; live.splice(i, 1); } else item.show(item.object, t);
+      }
+    },
+  };
+}
+
+export function createEffects(scene, land) {
+  const pictures = createPictures(scene, land);
   const chips = new Pool(scene, boulder(3, 0, 0.5), new THREE.MeshStandardMaterial({ roughness: 0.95, flatShading: true }), 160);
   const dust = new Pool(scene, new THREE.IcosahedronGeometry(1, 2), softEdge(new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.7, depthWrite: false })), 140);
   const sparks = new Pool(scene, new THREE.OctahedronGeometry(1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 320);
@@ -122,6 +253,8 @@ export function createEffects(scene) {
         burst(sparks, 8, at, { speed: 2.2, up: 0.6, size: 0.06, life: 0.35, gravity: 2, colors: [HEROES[event.fighter.hero].color, '#ffffff'] });
       }
       if (event.type === 'slam') {
+        pictures.wave(at, 7, '#ffcf8a', 0.42);
+        pictures.crack(at, 3.6);
         puff({ x: at.x, y: at.y + 0.15, z: at.z }, 22, 6, 0.32);
         burst(chips, 14, { x: at.x, y: at.y + 0.2, floor: at.y, z: at.z }, { speed: 3.5, up: 5, size: 0.1, life: 0.9, gravity: 16, colors: STONE });
       }
@@ -134,8 +267,15 @@ export function createEffects(scene) {
         const { hero, yaw } = event.fighter;
         const color = HEROES[hero].color;
         const ahead = (d, up) => ({ x: at.x - Math.sin(yaw) * d, y: at.y + up, z: at.z - Math.cos(yaw) * d });
+        if (hero === 0) {
+          pictures.wave(at, 6, color, 0.35);
+          puff({ x: at.x, y: at.y + 0.1, z: at.z }, 12, 5, 0.18);
+        }
         if (hero === 1) {
-          burst(sparks, 34, ahead(1.3, 0.3), { speed: 9, up: 4, size: 0.1, life: 0.45, gravity: 5, colors: [color, '#f0dcff', '#ffffff'] });
+          pictures.wave(ahead(1.3, 0), 8, color, 0.45);
+          pictures.crack(ahead(1.3, 0), 3.8);
+          burst(chips, 20, ahead(1.3, 0.2), { speed: 4.5, up: 7, size: 0.11, life: 1.1, gravity: 16, colors: STONE });
+          burst(sparks, 34, ahead(1.3, 0.3), { speed: 9, up: 4, size: 0.06, life: 0.45, gravity: 5, stretch: 4, colors: [color, '#f0dcff', '#ffffff'] });
           puff(ahead(1.3, 0.15), 16, 5, 0.26);
         }
       }
@@ -154,6 +294,9 @@ export function createEffects(scene) {
       }
       if (event.type === 'boom') {
         flash({ x: at.x, y: at.y + 0.3, z: at.z }, 1.7, 0.2, '#ffc45c');
+        pictures.star({ x: at.x, y: at.y + 0.5, z: at.z }, 5, '#ffd890');
+        pictures.wave(at, 9, '#ffb45c', 0.45);
+        pictures.crack(at, 4.2);
         burst(sparks, 44, at, { speed: 8, up: 6, size: 0.13, life: 0.55, gravity: 9, colors: ['#ff7a1c', '#ffd36b', '#fff3cf'] });
         burst(dust, 20, at, { speed: 4.5, up: 2.4, size: 0.5, life: 0.9, gravity: 0, drag: 3, grow: 1.1, colors: ['#5c5148', '#83705c', '#b59a72'] });
         burst(chips, 10, at, { speed: 4, up: 6, size: 0.08, life: 0.9, gravity: 16, colors: STONE });
@@ -163,11 +306,26 @@ export function createEffects(scene) {
         burst(dust, 8, at, { speed: 1.5, up: 2.5, size: 0.25, life: 0.9, gravity: 0, drag: 2, grow: 1.5, colors: ['#4a4040', '#6a5a55'] });
       }
       if (event.type === 'hit') {
-        burst(sparks, 12, at, { speed: 5, up: 2.5, size: 0.075, life: 0.3, gravity: 4, colors: event.by.kind === 'player' ? [HEROES[event.by.hero].color, '#ffffff', '#ffd36b'] : ['#ffd36b', '#fff3cf', '#ff9a3c'] });
-        if (event.kind === 'rock') burst(chips, 8, at, { speed: 3.5, up: 4, size: 0.1, life: 0.8, gravity: 16, colors: STONE });
+        const { hurts, nx, nz } = event;
+        const colors = event.by.kind === 'player' ? [HEROES[event.by.hero].color, '#ffffff', '#ffd36b'] : ['#ffd36b', '#fff3cf', '#ff9a3c'];
+        pictures.star(at, 1.3 + hurts * 0.75, event.by.kind === 'player' ? '#fff2d8' : '#ffb08a');
+        // Most sparks and stones fly on in the direction of the blow.
+        const spray = (pool, count, { fast, up, wide, ...look }) => {
+          for (let i = 0; i < count; i++) {
+            const v = fast * (0.35 + Math.random() * 0.9), side = (Math.random() - 0.5) * wide * v;
+            pool.add({ x: at.x, y: at.y + (Math.random() - 0.5) * 0.3, z: at.z, floor: event.fighter.y + 0.05, vx: nx * v - nz * side, vz: nz * v + nx * side, vy: up * (Math.random() * 1.3 - 0.3), color: colors[i % 3], ...look });
+          }
+        };
+        spray(sparks, 12 + hurts * 7, { fast: 8 + hurts * 1.5, up: 4, wide: 1.5, size: 0.055, life: 0.32, gravity: 7, stretch: 5 });
+        if (event.kind === 'rock') {
+          for (let i = 0; i < 5 + hurts * 4; i++) spray(chips, 1, { fast: 5 + hurts, up: 5, wide: 1.3, size: 0.06 + Math.random() * 0.1, life: 1, gravity: 16, color: STONE[i % 3] });
+          puff({ x: at.x, y: at.y, z: at.z }, 3 + hurts * 2, 2.4, 0.22);
+        }
+        if (event.kind === 'player') burst(dust, 5, at, { speed: 2, up: 1.5, size: 0.16, life: 0.5, gravity: 0, drag: 3, grow: 1, colors: DUST });
       }
       if (event.type === 'taunt') burst(sparks, 14, { x: at.x, y: at.y + 3.2, z: at.z }, { speed: 2.5, up: 1.5, size: 0.08, life: 0.45, gravity: 2, colors: [PLAYER_COLORS[event.by.player ?? 0], '#ffffff'] });
-      if (event.type === 'block') burst(sparks, 26, at, { speed: 7, up: 3, size: 0.085, life: 0.4, gravity: 6, colors: ['#bfeaff', '#ffffff', '#ffd36b'] });
+      if (event.type === 'block') burst(sparks, 26, at, { speed: 7, up: 3, size: 0.06, life: 0.4, gravity: 6, stretch: 4, colors: ['#bfeaff', '#ffffff', '#ffd36b'] });
+      if (event.type === 'block') pictures.star(at, 2.6, '#cfeeff');
       if (event.type === 'down' || event.type === 'return') {
         const big = event.kind === 'rock';
         puff({ x: at.x, y: at.y + 0.3, z: at.z }, big ? 24 : 12, big ? 5 : 2.5, big ? 0.42 : 0.22);
@@ -188,6 +346,7 @@ export function createEffects(scene) {
     update(dt) {
       leaves.update(dt);
       hearts.update(dt);
+      pictures.update(dt);
       flashes.update(dt);
       chips.update(dt);
       dust.update(dt);

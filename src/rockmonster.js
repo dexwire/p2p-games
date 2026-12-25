@@ -1,7 +1,7 @@
 // The rock monster: loose boulders held together by a warm glow that shows in the gaps.
 import * as THREE from '../vendor/three.module.js';
 import { PLAYER_COLORS } from './heroes.js';
-import { Kit, ball, boulder, cone, limb } from './kit.js';
+import { FINISH, Kit, ball, boulder, cone, limb } from './kit.js';
 import { random } from './noise.js';
 
 // cover: what lies on whatever faces up, from this slope (1 is level) onwards.
@@ -11,6 +11,8 @@ const LOOKS = {
   volcano: { stones: ['#3a3336', '#453a39', '#332f35'], cover: '#5a4038', from: 0.8, glow: '#ff5a1c', core: '#ffe27a', crystal: ['#c22a0c', '#ffb03c'], size: 1.14 },
 };
 
+const tmp = new THREE.Vector3();
+
 export function createRockMonster(index, biome = 'forest') {
   const look = LOOKS[biome];
   const stone = look.stones[index % look.stones.length];
@@ -18,6 +20,8 @@ export function createRockMonster(index, biome = 'forest') {
   const rand = random(index * 31 + 7);
   const cover = new THREE.Color(look.cover);
   const glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const stones = FINISH.stone.clone(); // its own, so it can flash when struck
+  stones.emissive.set('#ffb070');
 
   // Moss, snow or ash settles on whatever faces up.
   const mossy = (p, n, c) => {
@@ -34,7 +38,7 @@ export function createRockMonster(index, biome = 'forest') {
   root.add(body);
   const parts = [];
   const part = (kit, at, parent = body) => {
-    const group = kit.build({ glow });
+    const group = kit.build({ glow, stone: stones });
     group.position.set(...at);
     parent.add(group);
     parts.push({ group, home: group.position.clone(), spin: rand() * 4 - 2, out: 0.4 + rand() * 0.5, rest: 0.25 + rand() * 0.2 });
@@ -113,20 +117,44 @@ export function createRockMonster(index, biome = 'forest') {
   let lift = 0.1;
   let flash = 0;
   let lastHearts = Infinity;
+  // Rocks back from a blow like a heavy thing on a spring. burst: the stones are knocked apart and pull together again.
+  const recoil = { x: 0, z: 0, vx: 0, vz: 0, burst: 0, vb: 0, sink: 0, vs: 0 };
+  let feltSwing = false;
   let fullHearts;
 
   return {
     root,
     pose(f, dt, time) {
+      const frozen = f.freeze > 0;
+      flash = Math.max(0, flash - dt * 7);
+      if (frozen) dt *= 0.04;
       const breathe = Math.sin(time * 1.6 + index);
       const { windup, active, downTime } = f.stats;
       fullHearts ??= f.hearts;
       walk += f.speed * dt * 2.4;
       const step = f.speed ? Math.sin(walk) : 0;
 
-      if (f.hearts < lastHearts) flash = 1;
+      if (f.hearts < lastHearts && lastHearts !== Infinity) {
+        flash = 1;
+        const force = Math.min(3, lastHearts - f.hearts);
+        // The way it is pushed, seen from the monster itself
+        const size = Math.hypot(f.pushX, f.pushZ) || 1;
+        const px = f.pushX / size, pz = f.pushZ / size;
+        const cos = Math.cos(f.yaw), sin = Math.sin(f.yaw);
+        recoil.vx += (px * sin + pz * cos) * (2.2 + force * 1.5);
+        recoil.vz -= (px * cos - pz * sin) * (2.2 + force * 1.5);
+        recoil.vb += 1.6 + force * 1.5;
+      }
+      const slammed = f.attackTime >= windup;
+      if (slammed && !feltSwing) recoil.vs += 4.5;
+      feltSwing = slammed;
+      const h = Math.min(dt, 0.03);
+      for (const [k, v, stiff, damp] of [['x', 'vx', 95, 6], ['z', 'vz', 95, 6], ['burst', 'vb', 190, 10], ['sink', 'vs', 220, 11]]) {
+        recoil[v] = (recoil[v] - recoil[k] * stiff * h) * Math.exp(-damp * h);
+        recoil[k] += recoil[v] * h;
+      }
       lastHearts = f.hearts;
-      flash = Math.max(0, flash - dt * 4);
+      stones.emissiveIntensity = flash * 0.2;
 
       mark.visible = f.taunter !== null && f.down === 0;
       if (mark.visible) {
@@ -135,7 +163,7 @@ export function createRockMonster(index, biome = 'forest') {
       }
 
       let wanted = 0.12;
-      if (f.attackTime >= 0) wanted = f.attackTime < windup ? 2.9 : 0.75;
+      if (f.attackTime >= 0) wanted = f.attackTime < windup ? 3.05 : 0.6;
       lift += (wanted - lift) * (1 - Math.exp(-(wanted === 0.75 ? 34 : 6) * dt));
       const dazed = f.stun > 0;
 
@@ -159,6 +187,16 @@ export function createRockMonster(index, biome = 'forest') {
         p.group.rotation.z += p.spin * k * 0.35;
       }
       if (heap > 0) body.rotation.set(0, 0, 0);
+      else {
+        const gap = Math.max(-0.1, recoil.burst);
+        for (const p of parts) if (p.group !== chestPart) p.group.position.add(tmp.copy(p.home).sub(chestPart.position).multiplyScalar(gap * p.out * 1.5));
+        // Leans far back to gather strength, then throws its whole weight forward.
+        const charge = f.attackTime >= 0 && f.attackTime < windup ? Math.sin(Math.min(1, f.attackTime / windup) * Math.PI / 2) : 0;
+        body.rotation.x += recoil.x + charge * 0.16;
+        body.rotation.z += recoil.z;
+        headPart.rotation.x += recoil.x * 1.2;
+      }
+      body.position.set(frozen ? Math.sin(time * 170) * 0.035 : 0, -recoil.sink - Math.abs(Math.cos(walk)) * 0.05 * (f.speed ? 1 : 0), 0);
 
       // The glow flares before a slam, and burns hotter as hearts run out.
       const hurt = 1 - Math.max(0, f.hearts) / fullHearts;

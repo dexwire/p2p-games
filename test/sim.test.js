@@ -195,7 +195,7 @@ test('every hero has a three-part combo that ends in a stronger finisher', () =>
     const target = rock(p.x, p.z - 1.9);
     target.hearts = 100;
     const world = { fighters: [p, target], events: [], shots: [], land: field };
-    for (let i = 0; i < 100; i++) {
+    for (let i = 0; i < 170; i++) {
       // Tapping quickly is enough. The target is put back in front each time.
       Object.assign(target, { x: p.x, z: p.z - 1.9, stun: 9, safe: 0 });
       const before = target.hearts;
@@ -205,6 +205,40 @@ test('every hero has a three-part combo that ends in a stronger finisher', () =>
     }
     assert.deepEqual(seen.slice(0, 3), [0, 1, 2]);
     assert.deepEqual(hits, COMBOS[hero].map((swing) => swing.hurts * (swing.fan?.length ?? 1)));
+  }
+});
+
+test('a blow stops both sides for a moment, and the last one longest', () => {
+  const p = player(5, 13, 0, SLEDGE);
+  const target = rock(p.x, p.z - 1.9);
+  target.hearts = 100;
+  const world = { fighters: [p, target], events: [], shots: [], land: field };
+  const longest = [0, 0, 0];
+  for (let i = 0; i < 170; i++) {
+    Object.assign(target, { x: p.x, z: p.z - 1.9, stun: 9, safe: 0 });
+    step(world, new Map([[p, { ...idle, attack: i % 8 === 0 }]]), 1 / 60);
+    if (target.freeze > 0) assert.ok(p.freeze > 0);
+    longest[p.combo] = Math.max(longest[p.combo], p.freeze);
+  }
+  assert.ok(longest[0] > 0 && longest[2] > longest[0]);
+  for (let i = 0; i < 90; i++) step(world, new Map(), 1 / 60);
+  assert.equal(p.freeze, 0);
+  assert.equal(target.freeze, 0);
+});
+
+test('close attacks turn towards a monster ahead and step up to it, but not to one behind', () => {
+  for (const hero of [BLINX, SLEDGE]) {
+    const [p, r] = [player(5, 13, 0, hero), rock(6.3, 9.8)];
+    r.stun = 9;
+    run([p, r], [{ attack: true }], 0.6);
+    assert.ok(p.yaw < -0.1, 'turned right');
+    assert.equal(r.hearts, STATS.rock.hearts - 1);
+
+    const [q, behind] = [player(5, 13, 0, hero), rock(5, 16.5)];
+    behind.stun = 9;
+    run([q, behind], [{ attack: true }], 0.6);
+    assert.equal(q.yaw, 0);
+    assert.equal(behind.hearts, STATS.rock.hearts);
   }
 });
 
