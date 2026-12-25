@@ -10,12 +10,12 @@ import { bombKit } from './shots.js';
 import { createRig } from './rig.js';
 import { WRIST } from './gear.js';
 
-// moves: what the bottom, left and right buttons do, shown on screen. The rules are in sim.js.
+// moves: an emoji for each thing the hero does with the bottom, left and right buttons, shown on screen. The rules are in sim.js.
 export const HEROES = [
-  { name: 'Blinx', color: '#f0693c', moves: ['Jump', 'Sword', 'Dash'], build: blinx }, // kobold
-  { name: 'Sledge', color: '#b06cff', moves: ['Jump, then fly', 'Hammer', 'Block'], build: sledge }, // owlin
-  { name: 'Rang', color: '#d3cf45', moves: ['Roll', 'Slingshot', 'Bomb'], build: rang }, // goblin
-  { name: 'Muddletop', color: '#3fc4b6', moves: ['Roll', 'Magic', 'Shield'], build: muddletop }, // gnome
+  { name: 'Blinx', color: '#f0693c', moves: ['⬆️', '⚔️', '💨'], build: blinx }, // kobold
+  { name: 'Sledge', color: '#b06cff', moves: ['⏫', '🔨', '🛡️'], build: sledge }, // owlin
+  { name: 'Rang', color: '#d3cf45', moves: ['🌀', '🎯', '💣'], build: rang }, // goblin
+  { name: 'Muddletop', color: '#3fc4b6', moves: ['🌀', '✨', '🛡️'], build: muddletop }, // gnome
 ];
 
 // Players keep their own colour, whichever hero they play. Two can play the same one.
