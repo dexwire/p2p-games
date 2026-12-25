@@ -114,6 +114,7 @@ class Layer {
    */
   drape(rows, { bones, folds = 0, deep = 0.02, thick = 0.014, hem = () => 0, open = null, z = 0, ...options }) {
     const top = rows[0][0], bottom = rows.at(-1)[0];
+    thick *= this.clay.coarse; // or it would fall through the grid
     const wide = Math.max(...rows.map((r) => Math.max(r[1], r[2]))) + deep + thick;
     return this.#push({
       far(x, y, z0) {
@@ -163,10 +164,14 @@ const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
 export class Clay {
   layers = [];
 
-  /** bones: name -> { at: [x, y, z], parent }. Names that end in R get a twin that ends in L. */
-  constructor(bones, cell = 0.0185) {
+  /**
+   * bones: name -> { at: [x, y, z], parent }. Names that end in R get a twin that ends in L.
+   * coarse: above 1 makes a simpler body with fewer triangles.
+   */
+  constructor(bones, cell = 0.0185, coarse = 1) {
     this.bones = {};
-    this.cell = cell;
+    this.cell = cell * coarse;
+    this.coarse = coarse;
     for (const [name, { at, parent }] of Object.entries(bones)) {
       this.bones[name] = { at, parent };
       if (name.endsWith('R')) this.bones[swapSide(name)] = { at: [-at[0], at[1], at[2]], parent: parent && swapSide(parent) };

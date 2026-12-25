@@ -143,8 +143,9 @@ function createPictures(scene, land) {
   };
   const up = new THREE.Vector3(0, 1, 0), normal = new THREE.Vector3(), turn = new THREE.Quaternion();
   const lay = (object, { x, y, z }) => {
-    const floor = land.height(x, z), e = 0.5;
-    normal.set(land.height(x - e, z) - land.height(x + e, z), 2 * e, land.height(x, z - e) - land.height(x, z + e)).normalize();
+    const floor = land.floorAt(x, y, z), below = land.under(x, y, z), e = 0.5;
+    const height = (px, pz) => land.height(px, pz, below);
+    normal.set(height(x - e, z) - height(x + e, z), 2 * e, height(x, z - e) - height(x, z + e)).normalize();
     object.position.set(x, Math.max(floor, y - 0.6 > floor ? y : floor) + 0.05, z);
     object.quaternion.setFromUnitVectors(up, normal);
   };
@@ -171,10 +172,11 @@ function createPictures(scene, land) {
       object.scale.set(size, 1, size);
       object.updateMatrixWorld();
       const p = object.geometry.attributes.position;
+      const below = land.under(at.x, at.y, at.z);
       for (let i = 0; i < p.count; i++) {
         p.setY(i, 0);
         normal.fromBufferAttribute(p, i).applyMatrix4(object.matrixWorld);
-        p.setY(i, Math.max(-0.4, Math.min(0.4, land.height(normal.x, normal.z) + 0.04 - normal.y)));
+        p.setY(i, Math.max(-0.4, Math.min(0.4, land.height(normal.x, normal.z, below) + 0.04 - normal.y)));
       }
       p.needsUpdate = true;
       start(object, { life: 4, show: (o, t) => { o.material.opacity = Math.min(1, (1 - t) * 2.2) * 0.85; } });

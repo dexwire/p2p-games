@@ -341,7 +341,7 @@ test('a minute of random play with every hero among the monsters breaks nothing'
     for (const f of world.fighters) {
       assert.ok([f.x, f.y, f.z, f.yaw, f.vy, f.pushX, f.pushZ].every(Number.isFinite));
       assert.ok(f.kind !== 'player' || COMBOS[f.hero][f.combo]);
-      assert.ok(f.y > real.height(f.x, f.z) - 0.01);
+      assert.ok(f.y > real.floorAt(f.x, f.y, f.z) - 0.01);
     }
   }
 });
@@ -407,7 +407,7 @@ test('nobody starts inside something', () => {
   const world = createWorld(real);
   const everyone = [...world.fighters, ...real.spawns.map((s) => createFighter('player', s))];
   for (const f of everyone) {
-    for (const c of real.near(f.x, f.z)) assert.ok(edgeOf(c, f.x, f.z).dist > f.stats.radius, `${f.kind} at ${f.x}, ${f.z}`);
+    for (const c of real.near(f.x, f.z, real.under(f.x, f.y, f.z))) assert.ok(f.y >= c.top - 0.3 || f.y + f.stats.height <= c.bottom || edgeOf(c, f.x, f.z).dist > f.stats.radius, `${f.kind} at ${f.x}, ${f.z}`);
     assert.equal(real.lava(f.x, f.y, f.z), null);
   }
 });

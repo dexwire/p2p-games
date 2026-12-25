@@ -15,22 +15,26 @@ Y switches hero. Several players can play the same one: each player keeps their 
 
 ## The map
 
-- **Pebblebrook**, the village in the middle. Its people stop and talk to heroes who come close, in emoji only. Rock monsters can't get in.
-- **The Old Oakwood**, to the west: big oaks to walk under, and old ruins to climb.
+- **Grubble Green**, the goblin village in the middle. The goblins stop and talk to heroes who come close, in emoji only. Rock monsters can't get in.
+- **The Old Oakwood**, to the west: big oaks to walk under, and old ruins to climb. The gnomes live in **Acorn Keep**, a giant oak with two floors around it. The stairs start on the path side. It is safe there too.
 - **Frostpeak**, to the north: a snowy mountain with a frozen lake.
 - **Cinder Mountain**, to the east: a volcano. Lava throws heroes back out and costs a heart.
+- **The Crystal Hollow**, underground: a cavern full of glowing crystals, with monsters of its own. One tunnel leads there from Frostpeak and one from Cinder Mountain, so it is also a way from one to the other.
+- **Emberden**, the kobold colony in the cavern next door, a safe place with a campfire. It has two small tunnels of its own to the meadow, and a passage straight to the crystals.
+
+The round map shows the tunnels and caverns through the hills.
 
 A hero who runs out of hearts wakes up at the closest campfire.
 
 ## Quests, gold and the shop
 
-Three villagers have a ❗ over their head: one for the forest, one for the mountain and one for the volcano. Walk up and press X to take their quest: 1 to 3 rock monsters in that place. Everyone works on the same quests. A golden arrow by each hero and a beam of light show the way to the closest goal, and the map shows the monsters. When it is done, the arrow leads back to the villager. Press X there, and every player gets the full pay: 10 gold for each forest monster, 15 in the snow and 20 at the volcano.
+Three goblins have a ❗ over their head: one for the forest, one for the mountain and one for the volcano. A kobold in the colony has one for the crystal cavern. Walk up and press X to take their quest: 1 to 3 rock monsters in that place. Everyone works on the same quests. A golden arrow by each hero and a beam of light show the way to the closest goal, through the caves if need be, and the map shows the monsters. When it is done, the arrow leads back to the villager. Press X there, and every player gets the full pay: 10 gold for each forest monster, 15 in the snow, 20 at the volcano and 25 in the crystal cavern.
 
 The tailor by the purple and yellow stall (🛍️) sells hats, glasses, neckwear and trails. Press X, choose with left and right, and press A to buy, put on or take off. B leaves. The others can play on meanwhile. Gold and clothes belong to the player number, fit every hero, and stay saved in the browser on that device.
 
 ## Rock monsters
 
-Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Sledge and Muddletop can block the slam, which dazes them. Raising a block also makes the closest monster go for the blocker, for as long as the block is held and 4 seconds more. A mark over its head shows who drew it. A monster hit from far away also comes after whoever did it. Those in the forest have 6 hearts, in the snow 8, and at the volcano 10. Then they fall into a heap for a minute, and longer if a hero is standing close by.
+Rock monsters are bigger and slower than the heroes. They chase anyone close by, raise both fists (the glow flares) and slam. Sledge and Muddletop can block the slam, which dazes them. Raising a block also makes the closest monster go for the blocker, for as long as the block is held and 4 seconds more. A mark over its head shows who drew it. A monster hit from far away also comes after whoever did it. Those in the forest have 6 hearts, in the snow 8, at the volcano 10, and in the crystal cavern 12. Then they fall into a heap for a minute, and longer if a hero is standing close by.
 
 ## Controls
 
@@ -59,12 +63,14 @@ The game lowers its sharpness by itself when a device can't keep up.
 
 - `src/sim.js`: the rules. Speeds are in `TUNING`; each hero's A and B moves in `MOVES`; hearts, reach and timing are in `STATS`, and the swings in `COMBOS`.
 - `src/land.js`: the shape of the map, and where everything stands. No drawing.
+- `src/caves.js`: the tunnels and caverns below: where they run, how high they are, and the way through them. No drawing.
 - `src/input.js`: controllers and keyboard.
 - `src/heroes.js`: the four heroes. `src/sculpt.js` melts simple shapes into one smooth body with bones; `src/gear.js` has what they carry and the glow around it.
 - `src/poses.js`, `src/rig.js`: how the heroes stand, run and fight, and what moves them there.
 - `src/bodies.bin`: the finished bodies, so the game starts fast. After a change to `heroes.js` or `sculpt.js`, run `npm run bake`. A test fails if you forget. `src/bodies.js` reads the file.
-- `src/rockmonster.js`, `src/villagers.js`: monsters and villagers, and how they move.
+- `src/rockmonster.js`, `src/villagers.js`: monsters and villagers. The goblins, kobolds and gnomes are simpler, dyed versions of the heroes' bodies.
 - `src/environment.js`, `src/props.js`, `src/effects.js`: the ground, trees, houses, light, weather, dust and sparks.
+- `src/underground.js`: draws the caves and the light in them. `src/dwellings.js`: goblin huts, kobold burrows, the gnomes' oak, crystals and cave openings.
 - `src/minimap.js`: the small round map.
 - `src/shots.js`: stones, magic balls and bombs in flight.
 - `src/quests.js`: what the villagers ask for, the pay, and where to go next. No drawing.

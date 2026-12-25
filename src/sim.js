@@ -85,7 +85,7 @@ const STEEPEST = 1.25; // rise over run that can still be walked up
 const GNOME = 3;
 
 // Tougher monsters further from home.
-const ROCK_HEARTS = { forest: 6, snow: 8, volcano: 10 };
+const ROCK_HEARTS = { forest: 6, snow: 8, volcano: 10, crystal: 12 };
 
 const NEUTRAL = { x: 0, y: 0, jump: false, attack: false, block: false };
 
@@ -122,7 +122,7 @@ export function createFighter(kind, spawn, hero = 0) {
 
 /** land: see land.js. */
 export function createWorld(land) {
-  const place = (spawn) => ({ ...spawn, y: land.height(spawn.x, spawn.z) });
+  const place = (spawn) => ({ ...spawn, y: spawn.y ?? land.height(spawn.x, spawn.z, spawn.under) });
   return {
     land,
     fighters: [
@@ -187,7 +187,7 @@ function provoke(player, { fighters, events }) {
     player.provoking = null;
     for (const f of fighters) {
       const dist = Math.hypot(f.x - player.x, f.z - player.z);
-      if (f.kind === 'rock' && f.down === 0 && dist < best) {
+      if (f.kind === 'rock' && f.down === 0 && dist < best && !levelsApart(f, player)) {
         best = dist;
         player.provoking = f;
       }
@@ -206,6 +206,7 @@ function emit(events, type, f, extra) {
 
 function stepFighter(f, input, dt, world) {
   const { land, events } = world;
+  const under = land.under(f.x, f.y, f.z);
   const T = TUNING;
   const tick = (key) => { f[key] = Math.max(0, f[key] - dt); };
   if (f.freeze === 0) ['comboTime', 'stun', 'safe', 'blockedFlash', 'jumpBuffer', 'attackBuffer', 'specialBuffer', 'coyote', 'dash', 'dashRest'].forEach(tick);
@@ -216,7 +217,7 @@ function stepFighter(f, input, dt, world) {
   if (f.down > 0) {
     tick('down');
     // A heap of rocks waits until nobody is standing next to it.
-    if (f.kind === 'rock' && f.down < 1 && world.fighters.some((p) => p.kind === 'player' && Math.hypot(p.x - f.x, p.z - f.z) < 10)) f.down = 1;
+    if (f.kind === 'rock' && f.down < 1 && world.fighters.some((p) => p.kind === 'player' && !levelsApart(p, f) && Math.hypot(p.x - f.x, p.z - f.z) < 10)) f.down = 1;
     if (f.down === 0) {
       comeBack(f, land);
       emit(events, 'return', f);
@@ -346,12 +347,13 @@ function stepFighter(f, input, dt, world) {
   }
   const length = Math.hypot(dx, dz);
   if (length > 0) {
-    const here = land.height(f.x, f.z);
-    const rise = land.height(f.x + dx, f.z + dz) - here;
+    const height = (x, z) => land.height(x, z, under);
+    const here = height(f.x, f.z);
+    const rise = height(f.x + dx, f.z + dz) - here;
     if (rise > STEEPEST * length && f.y < here + Math.max(STEP_UP, rise)) {
       // Too steep: slide along the slope instead of up it.
-      const gx = land.height(f.x + 0.5, f.z) - land.height(f.x - 0.5, f.z);
-      const gz = land.height(f.x, f.z + 0.5) - land.height(f.x, f.z - 0.5);
+      const gx = height(f.x + 0.5, f.z) - height(f.x - 0.5, f.z);
+      const gz = height(f.x, f.z + 0.5) - height(f.x, f.z - 0.5);
       const g = gx * gx + gz * gz || 1;
       const up = (dx * gx + dz * gz) / g;
       dx -= gx * up;
@@ -363,15 +365,28 @@ function stepFighter(f, input, dt, world) {
   const drag = Math.exp(-5 * dt);
   f.pushX *= drag;
   f.pushZ *= drag;
-  collide(f, land);
+  collide(f, land, under);
 
   f.vy = Math.max(f.gliding ? -moves.glide : -16, f.vy - T.gravity * dt);
   // A dash in the air stays level.
   if (f.dash > 0 && !f.grounded && moves.b === 'dash') f.vy = 0;
-  f.y = Math.max(f.y + f.vy * dt, land.height(f.x, f.z)); // the slope can rise faster than a jump
+  const ground = land.height(f.x, f.z, under);
+  if (under) {
+    // Flying from a high cavern into a low spot: down along the ceiling, not through it.
+    const c = land.caves.sample(f.x, f.z);
+    if (c.roofed && f.y > c.ceil - f.stats.height) {
+      f.y = Math.max(ground, c.ceil - f.stats.height);
+      f.vy = Math.min(0, f.vy);
+    }
+  }
+  if (f.vy > 0) {
+    const roof = roofOver(f, land, under) - f.stats.height;
+    if (f.y + f.vy * dt > roof) f.vy = Math.max(0, Math.min(f.vy, (roof - f.y) / dt));
+  }
+  f.y = Math.max(f.y + f.vy * dt, ground); // the slope can rise faster than a jump
   const wasGrounded = f.grounded;
   const impact = -f.vy;
-  const floor = floorUnder(f, land);
+  const floor = floorUnder(f, land, under);
   // Stay on the ground when walking down a slope, rather than hopping down it.
   const stick = wasGrounded ? length * STEEPEST * 1.5 + 0.02 : 0;
   f.grounded = f.vy <= 0 && f.y <= floor + stick;
@@ -383,7 +398,7 @@ function stepFighter(f, input, dt, world) {
   }
 
   if (f.kind === 'player') {
-    const out = land.lava(f.x, f.y, f.z);
+    const out = under ? null : land.lava(f.x, f.y, f.z);
     if (out) burn(f, out, events);
   }
 }
@@ -454,18 +469,41 @@ export function edgeOf(c, x, z) {
   return { dist, x: nx * cos + nz * sin, z: -nx * sin + nz * cos };
 }
 
-function floorUnder(f, land) {
-  let floor = land.height(f.x, f.z);
-  for (const c of land.near(f.x, f.z)) {
+function floorUnder(f, land, under) {
+  let floor = land.height(f.x, f.z, under);
+  for (const c of land.near(f.x, f.z, under)) {
     if (c.top <= f.y + STEP_UP && c.top > floor && edgeOf(c, f.x, f.z).dist < f.stats.radius * 0.8) floor = c.top;
   }
   return floor;
 }
 
-function collide(f, land) {
+/** The height of whatever is above a fighter: a ceiling, or a floor up in the air. */
+function roofOver(f, land, under) {
+  let roof = Infinity;
+  if (under) {
+    const c = land.caves.sample(f.x, f.z);
+    if (c.roofed) roof = c.ceil;
+  }
+  for (const c of land.near(f.x, f.z, under)) {
+    if (c.bottom >= f.y + f.stats.height * 0.9 && c.bottom < roof && edgeOf(c, f.x, f.z).dist < f.stats.radius * 0.5) roof = c.bottom;
+  }
+  return roof;
+}
+
+/** under: in a cave, where the walls hold everyone in. */
+function collide(f, land, under = land.under(f.x, f.y, f.z)) {
   const { radius } = f.stats;
-  for (const c of land.near(f.x, f.z)) {
-    if (f.y >= c.top - STEP_UP) continue;
+  if (under) {
+    for (let i = 0; i < 3; i++) {
+      const c = land.caves.sample(f.x, f.z);
+      if (!c.roofed || c.d < -radius) break;
+      const out = land.caves.away(f.x, f.z);
+      f.x += out.x * (c.d + radius);
+      f.z += out.z * (c.d + radius);
+    }
+  }
+  for (const c of land.near(f.x, f.z, under)) {
+    if (f.y >= c.top - STEP_UP || f.y + f.stats.height * 0.9 <= c.bottom) continue;
     const { dist, x, z } = edgeOf(c, f.x, f.z);
     if (dist >= radius) continue;
     f.x += x * (radius - dist);
@@ -477,10 +515,10 @@ function collide(f, land) {
     f.z *= land.radius / away;
   }
   if (f.kind === 'rock') {
-    // Monsters never get into the village.
-    const { x, z, r } = land.village;
-    const d = Math.hypot(f.x - x, f.z - z);
-    if (d < r + radius) {
+    // Monsters never get into a village.
+    for (const { x, z, r, under: below = false } of land.havens) {
+      const d = Math.hypot(f.x - x, f.z - z);
+      if (below !== under || d >= r + radius) continue;
       const k = (r + radius) / (d || 1);
       f.x = x + (f.x - x) * k;
       f.z = z + (f.z - z) * k;
@@ -506,12 +544,16 @@ function separate({ fighters, land }) {
       a.x -= nx * overlap * shareA; a.z -= nz * overlap * shareA;
       b.x += nx * overlap * (1 - shareA); b.z += nz * overlap * (1 - shareA);
       for (const f of [a, b]) {
-        collide(f, land);
-        f.y = Math.max(f.y, land.height(f.x, f.z)); // pushed uphill
+        const under = land.under(f.x, f.y, f.z);
+        collide(f, land, under);
+        f.y = Math.max(f.y, land.height(f.x, f.z, under)); // pushed uphill
       }
     }
   }
 }
+
+/** True when a hill or the ground lies between them: one is in a cave below the other. */
+const levelsApart = (a, b) => Math.abs(a.y - b.y) > 5;
 
 // True when one is standing above the other's head.
 function tooFarApart(a, b) {
@@ -644,7 +686,7 @@ function throwBomb(f, world) {
   const dir = forward(f.yaw);
   const from = { x: f.x + dir.x * 0.4, y: f.y + 1.1, z: f.z + dir.z * 0.4 };
   const goal = { x: target?.x ?? f.x + dir.x * 6.5, z: target?.z ?? f.z + dir.z * 6.5 };
-  goal.y = target ? target.y + 0.5 : world.land.height(goal.x, goal.z);
+  goal.y = target ? target.y + 0.5 : world.land.floorAt(goal.x, f.y, goal.z);
   const t = BOMB.flight;
   world.shots.push({
     kind: 'bomb', by: f, target: null, hurts: BOMB.hurts, push: BOMB.push, ...from, age: 0,
@@ -719,11 +761,14 @@ function comeBack(f, land) {
     Object.assign(f, { x, y, z, yaw });
     return;
   }
-  const camp = land.camps.reduce((a, b) => (Math.hypot(a.x - x, a.z - z) <= Math.hypot(b.x - x, b.z - z) ? a : b));
+  const under = land.under(x, y, z);
+  // Someone in a cave wakes up in a cave, and someone outside wakes up outside.
+  const far = (c) => Math.hypot(c.x - x, c.z - z) + ((c.under ?? false) === under ? 0 : 1000);
+  const camp = land.camps.reduce((a, b) => (far(a) <= far(b) ? a : b));
   const a = (f.player ?? 0) * 1.57 + 0.8; // each player has a side of the fire
   f.x = camp.x + Math.sin(a) * 2;
   f.z = camp.z + Math.cos(a) * 2;
-  f.y = land.height(f.x, f.z);
+  f.y = land.height(f.x, f.z, camp.under);
   f.yaw = a + Math.PI; // back to the fire, facing out
 }
 
@@ -733,7 +778,7 @@ function villagerInput(f, { fighters }, dt) {
   f.talking = null;
   let best = f.stats.hears;
   for (const p of fighters) {
-    if (p.kind !== 'player' || p.down > 0) continue;
+    if (p.kind !== 'player' || p.down > 0 || Math.abs(p.y - f.y) > 2) continue;
     const dist = Math.hypot(p.x - f.x, p.z - f.z);
     if (dist < best) { best = dist; f.talking = p; }
   }
@@ -742,7 +787,7 @@ function villagerInput(f, { fighters }, dt) {
   if (!f.wander) {
     if (f.rest > 0) return NEUTRAL;
     const a = Math.random() * Math.PI * 2;
-    const d = Math.random() * f.stats.roam;
+    const d = Math.random() * (f.spawn.roam ?? f.stats.roam);
     f.wander = { x: f.spawn.x + Math.sin(a) * d, z: f.spawn.z + Math.cos(a) * d };
     f.rest = 8; // gives up if something is in the way
   }
@@ -765,7 +810,7 @@ function steer(f, goal) {
 
 // Rock monsters walk to the nearest player they can see, then wind up a slow slam.
 function rockInput(f, { fighters, land }, dt) {
-  const inVillage = (p) => Math.hypot(p.x - land.village.x, p.z - land.village.z) < land.village.r;
+  const inVillage = (p) => land.safe(p.x, p.y, p.z);
   f.rest = Math.max(0, f.rest - dt);
   f.taunt = Math.max(0, f.taunt - dt);
   if (f.taunt === 0 || f.taunter?.down > 0 || (f.taunter && inVillage(f.taunter))) f.taunter = null;
@@ -775,7 +820,7 @@ function rockInput(f, { fighters, land }, dt) {
   let best = f.stats.sight;
   for (const p of fighters) {
     if (f.taunter) break;
-    if (p.kind !== 'player' || p.down > 0 || inVillage(p)) continue;
+    if (p.kind !== 'player' || p.down > 0 || levelsApart(p, f) || inVillage(p)) continue;
     if (Math.hypot(p.x - f.spawn.x, p.z - f.spawn.z) > f.stats.roam) continue;
     const dist = Math.hypot(p.x - f.x, p.z - f.z);
     if (dist < best) { best = dist; target = p; }

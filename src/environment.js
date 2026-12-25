@@ -4,6 +4,7 @@ import { biomes, pathDistance } from './land.js';
 import { FINISH, ball, Kit, plume, rod, softEdge } from './kit.js';
 import { mix, noise, random, smooth } from './noise.js';
 import { PROPS, windmillSails } from './props.js';
+import { caveLights, createCaveRock } from './underground.js';
 
 const SUN = new THREE.Vector3(-0.7, 0.66, 0.3).normalize();
 
@@ -13,7 +14,13 @@ const MOODS = {
   forest: { fog: '#b5c08c', near: 20, far: 105, top: '#5a98a8', middle: '#a9c9a4', low: '#e9e0a0', sun: '#ffe2a0', power: 3.9, fill: 1.0 },
   snow: { fog: '#cfdcec', near: 26, far: 135, top: '#4478b8', middle: '#a4c6e6', low: '#eef2f6', sun: '#fff0dc', power: 2.7, fill: 0.7 },
   volcano: { fog: '#96604e', near: 24, far: 120, top: '#4a3c50', middle: '#a0604e', low: '#f0a05c', sun: '#ffae78', power: 2.8, fill: 0.7 },
+  // Below the ground, the sun stands for a faint light from above.
+  tunnel: { fog: '#2a2630', near: 6, far: 60, top: '#4478b8', middle: '#a4c6e6', low: '#e6e2d8', sun: '#c8c4e0', power: 0.9, fill: 0.5, shine: 0.3 },
+  crystal: { fog: '#33276a', near: 10, far: 68, top: '#2a2050', middle: '#33276a', low: '#4a3a90', sun: '#b8b4ff', power: 1.3, fill: 0.75, shine: 0.45 },
+  colony: { fog: '#4a2c1c', near: 8, far: 60, top: '#4a2c1c', middle: '#4a2c1c', low: '#6a4028', sun: '#ffcf94', power: 1.5, fill: 0.7, shine: 0.35 },
 };
+const ALOFT = { shine: 0.6 }; // how much light comes from the sky itself, unless a mood says otherwise
+for (const [name, mood] of Object.entries(MOODS)) MOODS[name] = { ...ALOFT, ...mood };
 for (const mood of Object.values(MOODS)) for (const key of ['fog', 'top', 'middle', 'low', 'sun']) mood[key] = new THREE.Color(mood[key]);
 
 function createSky() {
@@ -124,9 +131,14 @@ function grainTexture() {
 }
 
 // The ground is cut into patches, so each view only draws the ones it can see.
-function createGround(land, { colors, n, half }) {
+function createGround(land, { colors, n, half }, map) {
   const group = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map: grainTexture() });
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, map });
+  // Squares that hang in front of an opening are left out. Its frame hides the edges.
+  const isOpening = (x, z) => {
+    const corners = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => land.caves.sample(x + a, z + b));
+    return corners.some((c) => c.d < 0.8) && corners.some((c) => c.roofed) && corners.some((c) => c.inside <= 0);
+  };
   const PATCH = 40;
   const normal = new THREE.Vector3();
   for (let pj = 0; pj < land.size; pj += PATCH) {
@@ -140,7 +152,7 @@ function createGround(land, { colors, n, half }) {
           normals.push(normal.x, normal.y, normal.z);
           tints.push(colors[k * 3], colors[k * 3 + 1], colors[k * 3 + 2]);
           uvs.push(x * 0.27, z * 0.27);
-          if (i < PATCH && j < PATCH) {
+          if (i < PATCH && j < PATCH && !isOpening(x, z)) {
             // Cut along the same diagonal as land.height.
             const a = j * (PATCH + 1) + i, b = a + PATCH + 1;
             index.push(a, b, a + 1, b, b + 1, a + 1);
@@ -170,8 +182,15 @@ const heroInView = { value: new THREE.Vector3() };
 // Leaves and walls between the camera and its hero turn see-through, dot by dot.
 function seeThrough(finish) {
   const material = finish.clone();
+  const own = finish.onBeforeCompile;
+  material.customProgramCacheKey = () => `see-through ${finish.customProgramCacheKey()}`;
   material.onBeforeCompile = (shader) => {
+    own.call(finish, shader);
     shader.uniforms.uHero = heroInView;
+    if (finish.isMeshBasicMaterial) { // the others know this already
+      shader.vertexShader = `varying vec3 vViewPosition;\n${shader.vertexShader}`.replace('#include <project_vertex>', '#include <project_vertex>\nvViewPosition = -mvPosition.xyz;');
+      shader.fragmentShader = `varying vec3 vViewPosition;\n${shader.fragmentShader}`;
+    }
     shader.fragmentShader = `uniform vec3 uHero;\n${shader.fragmentShader}`.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       float heroFar = length(uHero);
       vec3 toHero = uHero / heroFar;
@@ -184,11 +203,13 @@ function seeThrough(finish) {
   return material;
 }
 
-function createProps(land) {
+/** below: the things in the caves, or else the things on the hills. */
+function createProps(land, below) {
   const models = new Map();
   const totals = new Map();
   const uses = [];
   for (const prop of land.props) {
+    if (Boolean(prop.under) !== below) continue;
     const key = [prop.kind, prop.seed, prop.look, prop.w, prop.d, prop.kind === 'ruin' ? prop.tall : ''].join();
     if (!models.has(key)) models.set(key, PROPS[prop.kind](prop).geometries());
     uses.push({ prop, key });
@@ -208,7 +229,7 @@ function createProps(land) {
   const group = new THREE.Group();
   const meshes = new Map();
   for (const [finish, t] of totals) {
-    const mesh = new THREE.BatchedMesh(t.instances, t.vertices, t.indices, finish === 'glow' ? FINISH.glow : seeThrough(FINISH[finish]));
+    const mesh = new THREE.BatchedMesh(t.instances, t.vertices, t.indices, seeThrough(FINISH[finish]));
     mesh.sortObjects = false;
     mesh.castShadow = finish !== 'glow';
     mesh.receiveShadow = finish !== 'glow';
@@ -223,7 +244,7 @@ function createProps(land) {
   for (const { prop, key } of uses) {
     if (!ids.has(key)) ids.set(key, new Map([...models.get(key)].map(([finish, g]) => [finish, meshes.get(finish).addGeometry(g)])));
     m.position.set(prop.x, prop.y, prop.z);
-    m.rotation.y = prop.yaw;
+    m.rotation.set(prop.hangs ? Math.PI : 0, prop.yaw, 0);
     m.scale.setScalar(prop.scale);
     if (prop.kind === 'basalt') m.scale.y = prop.tall;
     m.updateMatrix();
@@ -543,7 +564,16 @@ export function createEnvironment(renderer, land) {
   const plants = createPlants(land, survey, time);
   const smoke = createSmoke(land);
   const weather = createWeather(time);
-  scene.add(createGround(land, survey), createProps(land), plants.group, createLava(land, time), createIce(land), smoke.mesh, weather.points);
+  const grain = grainTexture();
+  const hills = new THREE.Group();
+  hills.add(createGround(land, survey, grain), createProps(land, false), plants.group, createLava(land, time), createIce(land), smoke.mesh);
+  const lights = caveLights(land);
+  const caves = new THREE.Group();
+  caves.add(createCaveRock(land, lights, grain, survey), createProps(land, true));
+  scene.add(hills, caves, weather.points);
+  // The two closest fires or crystals light up the hero.
+  const lamps = [0, 1].map(() => new THREE.PointLight('#ffffff', 0, 12, 1.6));
+  scene.add(...lamps);
 
   const mill = land.props.find((p) => p.kind === 'windmill');
   const sails = windmillSails().build();
@@ -552,9 +582,9 @@ export function createEnvironment(renderer, land) {
   axle.rotation.y = mill.yaw;
   sails.position.set(0, 7.6, -2.7);
   axle.add(sails);
-  scene.add(axle);
+  hills.add(axle);
 
-  const newMood = () => ({ ...MOODS.meadow, fog: MOODS.meadow.fog.clone(), top: MOODS.meadow.top.clone(), middle: MOODS.meadow.middle.clone(), low: MOODS.meadow.low.clone(), sun: MOODS.meadow.sun.clone(), snowing: 0, burning: 0, leaves: 0 });
+  const newMood = () => ({ ...MOODS.meadow, fog: MOODS.meadow.fog.clone(), top: MOODS.meadow.top.clone(), middle: MOODS.meadow.middle.clone(), low: MOODS.meadow.low.clone(), sun: MOODS.meadow.sun.clone(), snowing: 0, burning: 0, leaves: 0, deep: 0 });
   const moods = new Map(); // one per camera, so each player's view changes smoothly
   const goal = newMood();
   const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), SUN).normalize();
@@ -573,8 +603,18 @@ export function createEnvironment(renderer, land) {
     prepare(camera, { x, y, z }, dt, pixels) {
       const w = biomes(x, z);
       const share = { ...w, meadow: Math.max(0, 1 - w.forest - w.snow - w.volcano) };
+      const cave = land.under(x, y, z) ? land.caves.sample(x, z) : null;
+      const deep = cave ? smooth(-1, 8, cave.inside) : 0;
+      if (cave) {
+        for (const name in share) share[name] *= 1 - deep;
+        const { crystal, colony } = land.caves.shares(x, z);
+        Object.assign(share, { crystal: crystal * deep, colony: colony * deep, tunnel: Math.max(0, 1 - crystal - colony) * deep });
+      }
+      // Draw only what can be seen: the caves from inside or in front of an opening, the hills from everywhere but deep inside.
+      caves.visible = cave !== null || land.caves.mouths.some((m) => Math.hypot(m.x - x, m.z - z) < 55 && (x - m.x) * m.dx + (z - m.z) * m.dz < 8);
+      hills.visible = !cave || cave.inside < 24;
       for (const key of ['fog', 'top', 'middle', 'low', 'sun']) goal[key].setRGB(0, 0, 0);
-      for (const key of ['near', 'far', 'power', 'fill']) goal[key] = 0;
+      for (const key of ['near', 'far', 'power', 'fill', 'shine']) goal[key] = 0;
       for (const [name, s] of Object.entries(share)) {
         const mood = MOODS[name];
         for (const key of ['fog', 'top', 'middle', 'low', 'sun']) {
@@ -582,9 +622,9 @@ export function createEnvironment(renderer, land) {
           goal[key].g += mood[key].g * s;
           goal[key].b += mood[key].b * s;
         }
-        for (const key of ['near', 'far', 'power', 'fill']) goal[key] += mood[key] * s;
+        for (const key of ['near', 'far', 'power', 'fill', 'shine']) goal[key] += mood[key] * s;
       }
-      Object.assign(goal, { snowing: w.snow, burning: w.volcano, leaves: w.forest });
+      Object.assign(goal, { snowing: w.snow * (1 - deep), burning: w.volcano * (1 - deep), leaves: w.forest * (1 - deep), deep });
 
       const fresh = !moods.has(camera);
       if (fresh) moods.set(camera, newMood());
@@ -604,6 +644,15 @@ export function createEnvironment(renderer, land) {
       scene.fog.near = mood.near;
       scene.fog.far = mood.far;
       fill.intensity = mood.fill;
+      scene.environmentIntensity = mood.shine;
+      const close = cave ? lights.map((l) => ({ l, far: Math.hypot(l.x - x, l.y - y - 1, l.z - z) })).sort((a, b) => a.far - b.far) : [];
+      lamps.forEach((lamp, i) => {
+        const at = close[i];
+        lamp.intensity = at ? 9 * at.l.power * smooth(at.l.reach * 1.5, 1, at.far) * mood.deep : 0;
+        if (!at) return;
+        lamp.position.set(at.l.x, at.l.y, at.l.z);
+        lamp.color.copy(at.l.color);
+      });
       sun.color.copy(mood.sun);
       sun.intensity = mood.power;
 
