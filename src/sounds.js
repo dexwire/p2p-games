@@ -174,6 +174,7 @@ const RECIPES = {
   // Village
   talk: [0.3, 4, (r) => [0, 1, 2].reduce((out, i) => ring(out, wood(note(9 + Math.floor(r() * 6) * 2)), { at: i * (0.1 + r() * 0.03), gain: 0.8 - i * 0.12 }), silence(0.45))],
   accept: [0.5, 1, (r) => [0, 7, 12, 16, 19].reduce((out, n, i) => pluck(out, r, { at: i * 0.035, pitch: note(n), gain: 0.35, length: 1.9, soft: 0.4 }), silence(2.1))],
+  pickup: [0.42, 1, (r) => [[12, 0], [19, 0.07]].reduce((out, [n, at]) => pluck(out, r, { at, pitch: note(n), gain: 0.4, length: 0.8 }), silence(1))],
   ready: [0.48, 1, (r) => [[12, 0], [16, 0.12], [19, 0.24], [24, 0.4]].reduce((out, [n, at]) => ring(pluck(out, r, { at, pitch: note(n), gain: 0.35, length: 1.4 }), chime(note(n + 12), 0.9), { at, gain: 0.12 }), silence(2))],
   pay: [0.52, 1, (r) => {
     const out = [0, 4, 7, 12, 16].reduce((o, n, i) => pluck(o, r, { at: 0.25 + i * 0.05, pitch: note(n), gain: 0.32, length: 1.6 }), silence(2.1));

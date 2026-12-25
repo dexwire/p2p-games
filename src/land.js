@@ -238,6 +238,22 @@ export const OAK_FORT = {
   hut: { angle: 0.15, out: 4.55, r: 1.25 },
 };
 
+/** The way up the oak, from the foot of the stairs: [{ x, y, z, floor: its radius where one is reached }]. y: the ground at the tree. */
+function oakStairs({ x, z }, y) {
+  const way = [];
+  const add = (r, a, up, floor = 0) => way.push({ x: x + Math.cos(a) * r, y: y + up, z: z + Math.sin(a) * r, floor });
+  let base = 0;
+  add(7.75, -2.42, 0);
+  OAK_FORT.decks.forEach(({ up, r: edge, steps, stairs: { r, from } }, d) => {
+    if (d) for (const [out, a] of [[3.3, -0.2], [3.3, 0.4], [4.6, 0.8]]) add(out, a, base); // past the hut
+    const turn = OAK_FORT.step / r;
+    for (let i = 0; i < steps; i++) add(r, from + turn * i, base + ((up - base) * (i + 1)) / steps);
+    add(edge - 1.1, from + turn * (steps - 1) + 0.03, up, edge);
+    base = up;
+  });
+  return way;
+}
+
 const MONSTERS = [
   ['forest', -52, 32], ['forest', -66, 14], ['forest', -76, 42], ['forest', -44, 48], ['forest', -86, 20],
   ['snow', 12, -52], ['snow', -14, -66], ['snow', -32, -72], ['snow', 6, -84],
@@ -510,7 +526,7 @@ export function createLand() {
       { x: TREE.x + 0.6, z: TREE.z + 3.4, y: deck + OAK_FORT.decks[1].up - OAK_FORT.decks[0].up, yaw: 3, folk: 'gnome', roam: 0.5 },
     ],
     spawns: [-3.3, -1.1, 1.1, 3.3].map((x) => ({ x, y: 0, z: 10, yaw: 0 })),
-  }), { props, pools, ice, stream, streamWidth: STREAM_WIDTH, size: SIZE });
+  }), { props, pools, ice, stream, stairs: oakStairs(TREE, height(TREE.x, TREE.z)), streamWidth: STREAM_WIDTH, size: SIZE });
 }
 
 /** The name of the place a point belongs to, or null in the meadows between. */

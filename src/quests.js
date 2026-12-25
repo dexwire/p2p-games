@@ -1,18 +1,34 @@
-// Quests: some villagers ask for a few monsters in one biome and pay in gold. Rules only, no drawing.
+// Quests: some villagers ask for a few monsters in one biome, or for things to be gathered there, and pay in gold.
+// Rules only, no drawing.
 // Everyone works on the same quests, and everyone gets the full pay.
 
+import { biomes } from './land.js';
+
 export const BIOME_SIGNS = { forest: '🌳', snow: '❄️', volcano: '🌋', crystal: '💎' };
-const COUNT_SIGNS = ['0️⃣', '1️⃣', '2️⃣', '3️⃣'];
+const COUNT_SIGNS = ['0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣'];
 const PAY = { forest: 10, snow: 15, volcano: 20, crystal: 25 }; // gold per monster
+export const THINGS = { mushroom: '🍄', herb: '🌿', ember: '🔥', ring: '💍' };
+const THING_PAY = { mushroom: 5, herb: 7, ember: 9, ring: 11 }; // gold each
+const GRAB = 1.3; // metres from which a hero picks something up
 const REST = 12; // seconds until someone has a new quest
 
-/** state: open (ask for it), active, ready (go back for the gold) or resting. giver: number of the villager. */
+// [number of the villager in land.js, biome, what to gather there]. Without the last one it is a monster hunt.
+const QUESTS = [
+  [0, 'forest'], [2, 'snow'], [5, 'volcano'], // goblins
+  [10, 'crystal'], [11, 'volcano', 'ember'], [12, 'crystal', 'ring'], // kobolds
+  [14, 'forest', 'mushroom'], [15, 'snow', 'herb'], [16, 'forest'], // gnomes
+];
+
+/**
+ * state: open (ask for it), active, ready (go back for the gold) or resting. giver: number of the villager.
+ * thing: what to gather, or null for monsters. items: where the things still lie, [{ x, y, z }].
+ */
 export function createQuests(random = Math.random) {
-  return [[0, 'forest'], [2, 'snow'], [5, 'volcano'], [10, 'crystal']].map(([giver, biome]) => renew({ giver, biome, rest: 0 }, random));
+  return QUESTS.map(([giver, biome, thing = null]) => renew({ giver, biome, thing, rest: 0 }, random));
 }
 
 function renew(quest, random) {
-  return Object.assign(quest, { state: 'open', need: 1 + Math.floor(random() * 3), done: 0 });
+  return Object.assign(quest, { state: 'open', need: (quest.thing ? 2 : 1) + Math.floor(random() * 3), done: 0, items: null });
 }
 
 /** Counts the monsters that fell in this step. Returns the quests that became ready. */
@@ -24,7 +40,7 @@ export function stepQuests(quests, events, dt, random = Math.random) {
       if (quest.rest <= 0) renew(quest, random);
     }
     for (const event of events) {
-      if (quest.state !== 'active' || event.type !== 'down' || event.fighter.biome !== quest.biome) continue;
+      if (quest.state !== 'active' || quest.thing || event.type !== 'down' || event.fighter.biome !== quest.biome) continue;
       quest.done++;
       if (quest.done === quest.need) {
         quest.state = 'ready';
@@ -35,7 +51,74 @@ export function stepQuests(quests, events, dt, random = Math.random) {
   return ready;
 }
 
-export const payOf = (quest) => PAY[quest.biome] * quest.need;
+// Every spot of a biome that a hero can walk to from the campfire there, found once for each land.
+const known = new WeakMap();
+function spotsOf(biome, land) {
+  if (!known.has(land)) known.set(land, {});
+  const spots = known.get(land);
+  if (spots[biome]) return spots[biome];
+  const under = biome === 'crystal';
+  const start = campOf(biome, land);
+  const height = (x, z) => land.height(x, z, under);
+  const free = (x, z) => {
+    const y = height(x, z);
+    if (Math.hypot(x, z) > land.radius - 4 || land.under(x, y, z) !== under || land.lava(x, y, z)) return false;
+    return [0.7, 1.4].every((up) => !land.solid(x, y + up, z, 0.6));
+  };
+  const queue = [];
+  // The campfire itself is in the way, so set off from around it.
+  for (const [dx, dz] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) queue.push([Math.round(start.x) + dx, Math.round(start.z) + dz]);
+  const seen = new Set(queue.map(String));
+  const found = [];
+  for (const [x, z] of queue) { // grows while it runs
+    if (!free(x, z)) continue;
+    const share = under ? land.caves.shares(x, z).crystal : biomes(x, z)[biome];
+    const y = height(x, z);
+    const cool = [[2.5, 0], [-2.5, 0], [0, 2.5], [0, -2.5]].every(([dx, dz]) => !land.lava(x + dx, height(x + dx, z + dz), z + dz));
+    if (share > 0.7 && cool && !land.safe(x, y, z, 2) && land.monsters.every((m) => Math.hypot(m.x - x, m.z - z) > 4)) found.push({ x, y, z });
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const next = [x + dx, z + dz];
+      if (seen.has(String(next)) || Math.abs(height(...next) - y) > 0.7) continue; // too steep
+      seen.add(String(next));
+      queue.push(next);
+    }
+  }
+  return (spots[biome] = found);
+}
+
+/** Lays out what has to be gathered, and lets the heroes pick it up. Returns what they took: [{ x, y, z, quest }]. */
+export function gather(quests, heroes, land, random = Math.random) {
+  const taken = [];
+  for (const quest of quests) {
+    if (!quest.thing || quest.state !== 'active') continue;
+    if (!quest.items) {
+      quest.items = [];
+      const spots = spotsOf(quest.biome, land);
+      for (let apart = 14; quest.items.length < quest.need; apart *= 0.93) {
+        const spot = spots[Math.floor(random() * spots.length)];
+        if (quest.items.every((i) => Math.hypot(i.x - spot.x, i.z - spot.z) > apart)) quest.items.push({ ...spot });
+      }
+    }
+    quest.items = quest.items.filter((item) => {
+      if (!heroes.some((f) => f.down === 0 && Math.abs(f.y - item.y) < 2 && Math.hypot(f.x - item.x, f.z - item.z) < GRAB)) return true;
+      taken.push({ ...item, quest });
+      return false;
+    });
+    quest.done = quest.need - quest.items.length;
+    if (quest.done === quest.need) quest.state = 'ready';
+  }
+  return taken;
+}
+
+/** The campfire closest to the monsters of a biome. */
+function campOf(biome, land) {
+  const home = land.monsters.find((m) => m.biome === biome);
+  const far = (c) => Math.hypot(c.x - home.x, c.z - home.z);
+  return land.camps.slice(1).filter((c) => Boolean(c.under) === Boolean(home.under)).reduce((a, b) => (far(a) < far(b) ? a : b));
+}
+
+export const signOf = (quest) => (quest.thing ? THINGS[quest.thing] : '🗿');
+export const payOf = (quest) => (quest.thing ? THING_PAY[quest.thing] : PAY[quest.biome]) * quest.need;
 
 /** What happens when a hero talks to the giver: 'accept', 'pay' or null. */
 export function talkTo(quest) {
@@ -52,12 +135,48 @@ export function talkTo(quest) {
 }
 
 /** What the giver says, in emoji. Null for the usual words. */
-export function wordsOf({ state, biome, need, done }) {
+export function wordsOf(quest) {
+  const { state, biome, need, done } = quest;
+  const what = signOf(quest);
   const place = BIOME_SIGNS[biome];
-  if (state === 'open') return `${place} 🗿 ${COUNT_SIGNS[need]} 💰`;
-  if (state === 'active') return `👉 ${place} 🗿 ${COUNT_SIGNS[need - done]}`;
+  if (state === 'open') return `${place} ${what} ${COUNT_SIGNS[need]} 💰`;
+  if (state === 'active') return `👉 ${place} ${what} ${COUNT_SIGNS[need - done]}`;
   if (state === 'ready') return `${place} 🎉 😍 💰`;
   return null;
+}
+
+// Someone up in the gnomes' oak: first to the foot of the stairs, then from step to step.
+function upstairs(hero, goal, land) {
+  if (goal.y < land.height(goal.x, goal.z) + 2) return null;
+  const { stairs } = land;
+  const tree = land.havens.at(-1);
+  const out = Math.hypot(hero.x - tree.x, hero.z - tree.z);
+  const last = stairs.findIndex((s) => s.floor && s.y > goal.y - 0.6);
+  if (Math.abs(stairs[last].y - hero.y) < 0.5 && out < stairs[last].floor - 0.7) return null; // there already
+  const far = (s) => Math.hypot(s.x - hero.x, s.z - hero.z);
+  let at = far(stairs[0]) < 1.4 ? 0 : -1, best = 1;
+  for (let i = 1; i <= last; i++) {
+    // The last step is as high as the floor, which is wide.
+    if (far(stairs[i]) < (stairs[i].floor ? 2 : best) && Math.abs(stairs[i].y - hero.y) < 0.2) { best = far(stairs[i]); at = i; }
+  }
+  const floor = stairs.findIndex((s) => s.floor && Math.abs(s.y - hero.y) < 0.15 && out < s.floor - 0.7);
+  if (at >= 0 && (floor < 0 || at > floor + 3)) {
+    do at++; while (at < last && far(stairs[at]) < 0.9);
+    return stairs[Math.min(at, last)];
+  }
+
+  // Round the trunk to where the next stairs begin
+  const angleOf = (p) => Math.atan2(p.z - tree.z, p.x - tree.x);
+  const on = (r, a) => ({ x: tree.x + Math.cos(a) * r, z: tree.z + Math.sin(a) * r });
+  const foot = floor < 0 ? stairs[0] : stairs[floor + 3];
+  const here = angleOf(hero);
+  const left = Math.atan2(Math.sin(angleOf(foot) - here), Math.cos(angleOf(foot) - here)); // the short way
+  const near = Math.abs(left) < 0.5;
+  if (floor >= 0) return near ? (far(foot) < 0.8 ? stairs[floor + 4] : foot) : on(3.3, here + Math.sign(left) * 0.45);
+  if (left > 0 && left < 1) return foot; // no steps on this side
+  if (out > 8.6) return left > -0.25 && left <= 0 ? foot : on(10.5, here + Math.sign(left) * 0.45);
+  // On the ground beneath: the lowest steps are in the way, so go out beside them.
+  return left > -1.1 && left <= 0 ? on(5.5, here - 0.5) : on(11, here);
 }
 
 // The way to a goal. via: where to walk now. beam: where the light stands, at the goal or at the cave opening before it.
@@ -65,6 +184,10 @@ function wayTo(hero, goal, land) {
   const below = land.under(hero.x, hero.y, hero.z), deep = land.under(goal.x, goal.y, goal.z);
   const straight = Math.hypot(goal.x - hero.x, goal.z - hero.z);
   if (below && deep) return { via: land.caves.next(hero, goal), beam: goal, dist: straight };
+  if (!below && !deep && goal.y > hero.y - 1) {
+    const via = upstairs(hero, goal, land);
+    if (via) return { via, beam: goal, dist: straight };
+  }
   if (below === deep) return { via: goal, beam: goal, dist: straight };
   const outer = below ? goal : hero;
   // From the hills, first to the front of the opening and not to its roof.
@@ -75,7 +198,7 @@ function wayTo(hero, goal, land) {
   return { via: below ? (Math.hypot(door.x - hero.x, door.z - hero.z) < 3 ? goal : land.caves.next(hero, door)) : door, beam: close && below ? goal : door, dist: total(door) };
 }
 
-/** Where a hero should go now: the closest wanted monster, or a villager who owes gold. Null without a quest. */
+/** Where a hero should go now: the closest wanted monster or thing, or a villager who owes gold. Null without a quest. */
 export function goalOf(quests, hero, fighters, land) {
   const villagers = fighters.filter((f) => f.kind === 'villager');
   let goal = null;
@@ -90,12 +213,15 @@ export function goalOf(quests, hero, fighters, land) {
   for (const quest of quests) {
     if (quest.state === 'ready') offer(villagers[quest.giver], quest);
     if (quest.state !== 'active') continue;
+    if (quest.thing) {
+      quest.items?.forEach((item) => offer(item, quest));
+      continue;
+    }
     const wanted = fighters.filter((f) => f.kind === 'rock' && f.biome === quest.biome && f.down === 0);
     wanted.forEach((f) => offer(f, quest));
     // All of them are heaps right now. They only get up with nobody close, so wait at the campfire.
     if (!wanted.length) {
-      const home = land.monsters.find((m) => m.biome === quest.biome);
-      const camp = land.camps.slice(1).filter((c) => Boolean(c.under) === Boolean(home.under)).reduce((a, b) => (Math.hypot(a.x - home.x, a.z - home.z) < Math.hypot(b.x - home.x, b.z - home.z) ? a : b));
+      const camp = campOf(quest.biome, land);
       offer({ x: camp.x, y: land.height(camp.x, camp.z, camp.under), z: camp.z }, quest);
     }
   }

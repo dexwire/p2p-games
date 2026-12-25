@@ -82,17 +82,24 @@ test('nobody flies out through the ceiling', () => {
 });
 
 test('the stairs of the oak lead up to both floors', () => {
-  const tree = land.havens.at(-1), ground = land.props.find((p) => p.kind === 'oakfort').y;
-  const at = (r, a) => ({ x: tree.x + Math.cos(a) * r, z: tree.z + Math.sin(a) * r });
+  const ground = land.props.find((p) => p.kind === 'oakfort').y;
   const [first, second] = OAK_FORT.decks;
-  const flight = ({ steps, stairs: { r, from } }) => Array.from({ length: steps }, (_, i) => at(r, from + (OAK_FORT.step / r) * i));
-  const end = ({ steps, stairs: { r, from } }) => from + (OAK_FORT.step / r) * (steps - 1);
-  const foot = at(9, -2.4);
-  const p = hero(foot.x, foot.z);
-  walk(p, along([...flight(first), at(5.5, end(first) + 0.03)]));
+  const middle = land.stairs.findIndex((s) => s.floor) + 1;
+  const p = hero(land.stairs[0].x, land.stairs[0].z);
+  walk(p, along(land.stairs.slice(0, middle)));
   assert.ok(Math.abs(p.y - ground - first.up) < 0.1, `first floor: ${p.y - ground}`);
-  walk(p, along([at(3.3, -0.2), at(3.3, 0.4), at(4.6, 0.8), ...flight(second), at(3.6, end(second) + 0.03)]));
+  walk(p, along(land.stairs.slice(middle)));
   assert.ok(Math.abs(p.y - ground - second.up) < 0.1, `second floor: ${p.y - ground}`);
+});
+
+test('the arrow leads up the stairs to the gnomes who pay', () => {
+  const world = createWorld(land);
+  for (const quest of createQuests()) {
+    const giver = world.fighters.filter((f) => f.kind === 'villager')[quest.giver];
+    if (giver.spawn.folk !== 'gnome') continue;
+    quest.state = 'ready';
+    for (const [x, z] of [[-52, 24], [-75, 50], [-50, 45], [-66.5, 38]]) walk(hero(x, z), (f) => { const goal = goalOf([quest], f, world.fighters, land); return goal.dist < 2 && Math.abs(goal.y - f.y) < 1 ? null : goal.via; });
+  }
 });
 
 test('the arrow leads to the crystal monsters and back to the kobold who pays', () => {
