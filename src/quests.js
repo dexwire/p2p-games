@@ -8,9 +8,9 @@ import { trailsOf } from './trail.js';
 
 export const BIOME_SIGNS = { forest: '🌳', snow: '❄️', volcano: '🌋', crystal: '💎', meadow: '🌼' };
 const COUNT_SIGNS = ['0️⃣', '1️⃣', '2️⃣', '3️⃣', '4️⃣'];
-const PAY = { forest: 10, snow: 15, volcano: 20, crystal: 25 }; // gold per monster
+const PAY = { forest: 10, snow: 15, crystal: 20, volcano: 25 }; // gold per monster
 export const THINGS = { mushroom: '🍄', herb: '🌿', ember: '🔥', ring: '💍', sunflower: '🌻', star: '⭐', book: '📘' };
-const THING_PAY = { mushroom: 5, herb: 7, ember: 9, ring: 11, sunflower: 5, star: 9, book: 10 }; // gold each
+const THING_PAY = { mushroom: 5, herb: 7, ember: 11, ring: 9, sunflower: 5, star: 9, book: 10 }; // gold each
 const GRAB = 1.6; // metres from which a hero picks something up
 const REST = 12; // seconds until someone has a new quest
 
