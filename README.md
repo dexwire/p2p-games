@@ -9,7 +9,7 @@ A simple third-person splitscreen game for kids, for 1 to 4 players on one scree
 | Rang the goblin | Dash roll | Slingshot that aims itself, ends with three stones | Lobbed bomb |
 | Muddletop the gnome | Dash roll | Magic balls that find their target, ends with four | Magic dome that blocks all sides (hold). Held for a second, it bursts and hits everything around him, and loads again |
 
-Tapping the left button runs through three attacks, and the third does double damage: two hearts instead of one. So does every move on the right button. The slingshot, magic and bomb go for the monster the hero is facing. Rolls go where the stick points, and nothing can hurt a hero during a roll, a dash or the whirl after it.
+Tapping the left button runs through three attacks, and the third is the strongest. The slingshot, magic and bomb go for the monster the hero is facing. Rolls go where the stick points, and nothing can hurt a hero during a roll, a dash or the whirl after it.
 
 The top button switches hero. Several players can play the same one: each player keeps their own colour, shown as a ring on the ground, on the name tag and on the map. Players can't hurt each other.
 

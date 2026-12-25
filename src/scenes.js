@@ -72,7 +72,7 @@ export const SCENES = {
   blinx: {
     length: 9.5, where: 'cave',
     cast: {
-      blinx: { hero: BLINX, at: [32.6, -20.7, EAST] }, giant: { rock: 'crystal', at: [38.2, -20.9, WEST], hearts: 6 },
+      blinx: { hero: BLINX, at: [32.6, -20.7, EAST] }, giant: { rock: 'crystal', at: [38.2, -20.9, WEST], hearts: 9 },
       rang: { hero: RANG, at: [36.6, -10.5, NORTH], hidden: true }, muddletop: { hero: MUDDLETOP, at: [37.2, -8.5, NORTH], hidden: true },
     },
     shots: [
@@ -92,7 +92,7 @@ export const SCENES = {
   sledge: {
     length: 9.5, where: 'hills',
     cast: {
-      sledge: { hero: SLEDGE, at: [76, 19, 1.4, 5] }, giant: { rock: 'volcano', at: [59, 20.8, 0.9], hearts: 2 },
+      sledge: { hero: SLEDGE, at: [76, 19, 1.4, 5] }, giant: { rock: 'volcano', at: [59, 20.8, 0.9], hearts: 3 },
       blinx: { hero: BLINX, at: [4, 7.6, EAST] }, rang: { hero: RANG, at: [5.4, 12.6, EAST] }, muddletop: { hero: MUDDLETOP, at: [3.2, 10, EAST] },
     },
     shots: [
