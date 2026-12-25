@@ -1,4 +1,4 @@
-// The people of the goblin village, the kobold colony and the gnomes' oak: how they look, move and what they say.
+// The people of the goblin village, the kobold colony, the gnomes' oak and the owls' island: how they look, move and what they say.
 import * as THREE from '../vendor/three.module.js';
 import { sculpt } from './heroes.js';
 import { Kit, box, limb, rod } from './kit.js';
@@ -11,7 +11,12 @@ const WOOD = '#8a5a34';
 // say: emoji only, so that children who can't read yet understand it too. Four fit in a bubble.
 // They stand in the order of the villagers in land.js. folk: which hero they are related to.
 // cloth, leather, hair, skin: dyes. Without one, the colour stays as sculpted. wears: goods from the shop.
-const KOBOLD = 0, GOBLIN = 2, GNOME = 3;
+// feathers: for owls, all their feathers. hair is then the colour of the body below.
+const KOBOLD = 0, OWL = 1, GOBLIN = 2, GNOME = 3;
+const SNOWY = { BROWN: '#d8d4cc', LIGHT: '#ffffff', DARK: '#8a8f9a', COPPER: '#f0ece2', SLATE: '#b4bcc8', browns: ['#d8d4cc', '#efece4', '#c2c4ca'], coppers: ['#ffffff', '#e8e4da', '#cfd4dc'] };
+const BARN = { BROWN: '#c08a4a', LIGHT: '#f4dca8', DARK: '#7a5230', COPPER: '#fbf0d8', SLATE: '#9a8468', browns: ['#c08a4a', '#d8a45c', '#a87440'], coppers: ['#fbf0d8', '#f0dcb4', '#fff8e8'] };
+const STORM = { BROWN: '#5f6f88', LIGHT: '#b8c8dc', DARK: '#323c50', COPPER: '#8a9cb4', SLATE: '#3f4a60', browns: ['#5f6f88', '#6f8098', '#4c5a72'], coppers: ['#9cb0c8', '#8294ac', '#b8c8dc'] };
+const RUST = { BROWN: '#9a4f34', LIGHT: '#e8a878', DARK: '#54281c', COPPER: '#d8885a', SLATE: '#6a4a44', browns: ['#9a4f34', '#b0623f', '#843f2a'], coppers: ['#e0986a', '#d8885a', '#f0b48a'] };
 const PEOPLE = [
   // The oak forest is a sight to see
   { say: '👉 🌳 🌳 🍄', folk: GOBLIN, cloth: '#4f7a8a', hair: '#e8e4da', skin: '#8fb878', holds: 'cane', size: 0.8 },
@@ -47,6 +52,16 @@ const PEOPLE = [
   { say: '🍄 🍵 😋 🏠', folk: GNOME, cloth: '#5a7a3a', hair: '#c4703a', holds: 'bread', size: 0.7 },
   // You can see everything from up here
   { say: '🔭 🏔️ 🌋 🤩', folk: GNOME, cloth: '#4a5a9a', hair: '#5a4034', size: 0.66, wears: { face: 'glasses' } },
+  // Owls: the open field below is full of flowers
+  { say: '☁️ 🌻 😍 ❤️', folk: OWL, cloth: '#5a7fb0', hair: '#e4e0d8', feathers: SNOWY, holds: 'cane', size: 0.86 },
+  // We count the stars at night
+  { say: '🌙 ⭐ 🔭 🤩', folk: OWL, cloth: '#4a3f7a', hair: '#66768e', feathers: STORM, size: 0.8, wears: { face: 'glasses' } },
+  // Reading makes you wise
+  { say: '🦉 📘 🤓 ❤️', folk: OWL, cloth: '#7a3f3a', hair: '#c89452', feathers: BARN, size: 0.76, wears: { neck: 'scarf' } },
+  // Up with the whirlwind or the balloon, down with a jump
+  { say: '🌪️ 🎈 ⬆️ 😄', folk: OWL, cloth: '#3f7a6a', hair: '#a0553a', feathers: RUST, size: 0.72 },
+  // Shh, the eggs are asleep
+  { say: '🥚 😴 🤫 ❤️', folk: OWL, cloth: '#c4566a', hair: '#dcb070', feathers: BARN, size: 0.48, wears: { neck: 'bow' } },
 ];
 
 function item(name) {
@@ -133,13 +148,15 @@ export function createVillager(index) {
   const person = PEOPLE[index % PEOPLE.length];
   const { cloth, leather, hair, skin, folk, size } = person;
   const base = sculpt(folk);
+  const plumes = person.feathers && base.plumes(person.feathers);
   const dyes = Object.fromEntries(Object.entries({ cloth, leather, hair, [folk === KOBOLD ? 'scales' : 'skin']: skin }).filter(([, color]) => color));
   const rig = createRig(folk, cloth, {
     size, clay: base.clay, fit: base.fit, lids: base.lids,
-    rigid: base.tufts ? { ...base.rigid, head: base.tufts(hair) } : base.rigid,
+    rigid: plumes ? plumes.rigid : base.tufts ? { ...base.rigid, head: base.tufts(hair) } : base.rigid,
     geometry: dye(base.geometry, dyes),
     hatGeometry: base.hatGeometry && dye(base.hatGeometry, { cloth: person.hair === '#f2ede2' ? '#b83a2c' : cloth }),
     hatRigid: base.hatRigid,
+    wing: plumes?.wing, wingTip: plumes?.wingTip, wingAt: base.wingAt,
     weapon: item(person.holds), ends: ENDS[person.holds] ?? [0.3, 0.2],
     poses: { ...FOLK_POSES[folk], ...(ENDS[person.holds] ? FOLK_POSES[folk].leaning : person.holds ? FOLK_POSES[folk].carrying : {}) },
   });

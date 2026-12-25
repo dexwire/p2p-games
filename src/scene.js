@@ -45,7 +45,7 @@ export function createFighterView(fighter, index, scene, land) {
     /** Leaves out whoever is too far away or behind the camera of this view. */
     cull(camera, focus) {
       const f = fighter;
-      const far = Math.hypot(f.x - focus.x, f.z - focus.z);
+      const far = Math.hypot(f.x - focus.x, f.y - focus.y, f.z - focus.z);
       const { x, z } = camera.position;
       const behind = far > 9 && (f.x - x) * (focus.x - x) + (f.z - z) * (focus.z - z) < 0;
       model.root.visible = shown && !behind && far < (Math.abs(f.y - focus.y) > 5 && land.under(f.x, f.y, f.z) !== land.under(focus.x, focus.y, focus.z) ? 30 : REACH[f.kind]);
@@ -64,7 +64,8 @@ export function createFighterView(fighter, index, scene, land) {
       const f = fighter;
       if (f.kind === 'villager' && close > REACH.villager) return;
       model.root.position.set(f.x, f.y, f.z);
-      model.root.rotation.y = f.yaw;
+      // The whirlwind spins heroes round, but not their view.
+      model.root.rotation.y = f.yaw + (f.ride?.kind === 'whirl' ? Math.sin(Math.min(1, f.ride.t / 0.85) * Math.PI / 2) * Math.PI * 8 : 0);
       // Heroes blink while briefly safe after a hit or a return.
       shown = model.root.visible = f.kind !== 'player' || f.down > 0 || f.safe === 0 || Math.floor(f.safe * 12) % 2 === 0;
       model.pose(f, dt, time);
@@ -72,7 +73,7 @@ export function createFighterView(fighter, index, scene, land) {
       // Lies flat on the slope below.
       const e = 0.6, below = land.under(f.x, f.y, f.z);
       const height = (x, z) => land.height(x, z, below), h = height(f.x, f.z);
-      ring.visible = f.grounded && f.down === 0;
+      ring.visible = f.grounded && f.down === 0 && !f.ride;
       ring.position.set(f.x, f.y + 0.04, f.z);
       ring.quaternion.setFromUnitVectors(UP, slope.set(0, 1, 0));
       if (f.y < h + 0.1) ring.quaternion.setFromUnitVectors(UP, slope.set(height(f.x - e, f.z) - height(f.x + e, f.z), 2 * e, height(f.x, f.z - e) - height(f.x, f.z + e)).normalize());
@@ -108,6 +109,7 @@ export function createChaseCamera(fighter, land) {
   let punch = 0; // narrows the view for a moment when a blow lands
   let tense = 0; // moves in while a finisher builds up
   let slant = 0;
+  let y = fighter.y;
   let facing = false;
   let front = 0; // 1 looks the hero in the face, in the shop
   let room = 1; // share of the full distance that is free of trees, walls and hills
@@ -143,7 +145,8 @@ export function createChaseCamera(fighter, land) {
         followLook = follower(f.yaw, 0.12);
       }
       const x = followX(f.x, dt);
-      const y = followY(f.y, dt);
+      // Keeps up with long falls and rides through the air.
+      y = followY(f.y, dt * (1 + Math.min(4, Math.max(0, Math.abs(f.y - y) - 1.2) * 2)));
       const z = followZ(f.z, dt);
       const speed = followSpeed(f.down > 0 ? 0 : f.speed / 7, dt);
       // The view swings round after the hero, and looks into the turn a little sooner than it moves.

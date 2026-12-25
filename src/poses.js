@@ -129,4 +129,4 @@ function folk(hips, shoulder, out) {
     carrying: { idle: pose(idle, carry), ready: pose(idle, carry), run: pose(run, carry), air: pose(idle, carry), talk: pose(idle, { ...carry, lx: -out - 0.08, ly: shoulder + 0.2, lz: -0.14, cr: 0.05, np: -0.12 }) },
     leaning: { idle: pose(idle, lean), ready: pose(idle, lean), run: pose(run, { ...lean, pitch: 1.2 }), air: pose(idle, lean), talk: pose(idle, { ...lean, lx: -out - 0.08, ly: shoulder + 0.2, lz: -0.14, cr: 0.05, np: -0.12 }) } };
 }
-export const FOLK_POSES = { 0: folk(0.62, 1.05, 0.3), 2: folk(0.48, 0.86, 0.3), 3: folk(0.4, 0.72, 0.29) };
+export const FOLK_POSES = { 0: folk(0.62, 1.05, 0.3), 1: folk(0.7, 1.2, 0.42), 2: folk(0.48, 0.86, 0.3), 3: folk(0.4, 0.72, 0.29) };

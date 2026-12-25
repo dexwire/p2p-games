@@ -10,10 +10,10 @@ const TIMBER = '#5b3f2b', TIMBER_LIGHT = '#8a6444', IRON = '#5a5f6a', BONE = '#e
 const MOSS = new THREE.Color('#7d9a45'), SNOW = new THREE.Color('#f4f8ff');
 const straw = plume(0.1), leaf = plume(0.15);
 const pick = (list, rand) => list[Math.floor(rand() * list.length)];
-const round = (r, a, y = 0) => [Math.cos(a) * r, y, Math.sin(a) * r];
+export const round = (r, a, y = 0) => [Math.cos(a) * r, y, Math.sin(a) * r];
 
 /** A plank or beam between two points. */
-function beam(kit, a, b, size, color, options = {}) {
+export function beam(kit, a, b, size, color, options = {}) {
   const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);
   const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize()));
   const [w, d] = Array.isArray(size) ? size : [size, size];
@@ -21,7 +21,7 @@ function beam(kit, a, b, size, color, options = {}) {
 }
 
 /** A round window or door frame on a wall: at the middle, turned like a house front (-Z). */
-function porthole(kit, at, turn, r, { door = false, color = '#7a4a2c', glass = WARM } = {}) {
+export function porthole(kit, at, turn, r, { door = false, color = '#7a4a2c', glass = WARM } = {}) {
   const [x, y, z] = at, s = Math.sin(turn), c = Math.cos(turn);
   const put = (geometry, tint, ox, oy, oz, scale, finish, rot = [0, turn, 0]) => kit.add(geometry, tint, { at: [x + ox * c + oz * s, y + oy, z - ox * s + oz * c], rot, order: 'YXZ', scale, finish });
   put(ball(20, 12), door ? color : glass, 0, 0, 0, [r, r, 0.07], door ? 'matte' : 'glow');

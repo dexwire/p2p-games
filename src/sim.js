@@ -1,5 +1,6 @@
 // Game rules only: no rendering and no browser APIs, so it can run under Node.
 // Yaw 0 faces -Z. Turning left increases yaw.
+import { createBalloon, stepRides } from './rides.js';
 
 export const TUNING = {
   forwardSpeed: 7,
@@ -117,6 +118,7 @@ export function createFighter(kind, spawn, hero = 0) {
     special: Infinity, // seconds since B was last used for a dash or bomb
     specialBuffer: 0, blockHeld: false, gliding: false,
     stun: 0, safe: 0, down: 0, rest: 0, wander: null, talking: null, taunter: null, taunt: 0, provoking: null, blockedFlash: 0,
+    ride: null, // in the whirlwind or the balloon, see rides.js
   };
 }
 
@@ -129,6 +131,7 @@ export function createWorld(land) {
       ...land.monsters.map((spawn) => createFighter('rock', place(spawn))),
       ...land.villagers.map((spawn, i) => createFighter('villager', place(spawn), i)),
     ],
+    balloon: createBalloon(land),
     shots: [], // { kind, by, target, hurts, push, x, y, z, vx, vy, vz, age }
     events: [],
   };
@@ -151,7 +154,7 @@ export function changeHero(f, hero, events) {
 /**
  * inputs: Map of fighter -> { x, y, jump, attack, block }. jump/attack are true on the press only.
  * Things worth showing (jump, airjump, roll, dash, land, swing, windup, slam, shoot, throw, fizzle, boom,
- * hit, block, taunt, burn, finisher, change, down, return) are added to world.events.
+ * hit, block, taunt, burn, finisher, change, down, return, whirl, board, lift, dock) are added to world.events.
  */
 export function step(world, inputs, dt) {
   for (const f of world.fighters) {
@@ -162,6 +165,7 @@ export function step(world, inputs, dt) {
   }
   for (const f of world.fighters) if (f.kind === 'player') provoke(f, world);
   separate(world);
+  stepRides(world, dt);
   for (const f of world.fighters) {
     if (f.dash > 0 && movesOf(f).b === 'dash') ram(f, world);
     else if (isStriking(f)) {
@@ -222,6 +226,13 @@ function stepFighter(f, input, dt, world) {
       comeBack(f, land);
       emit(events, 'return', f);
     }
+    return;
+  }
+
+  if (f.ride) {
+    // Can only look around. rides.js moves them.
+    if (f.ride.kind === 'balloon') f.yaw -= input.x * T.turnSpeed * dt;
+    f.speed = 0;
     return;
   }
 
@@ -472,7 +483,7 @@ export function edgeOf(c, x, z) {
 function floorUnder(f, land, under) {
   let floor = land.height(f.x, f.z, under);
   for (const c of land.near(f.x, f.z, under)) {
-    if (c.top <= f.y + STEP_UP && c.top > floor && edgeOf(c, f.x, f.z).dist < f.stats.radius * 0.8) floor = c.top;
+    if (!c.endless && c.top <= f.y + STEP_UP && c.top > floor && edgeOf(c, f.x, f.z).dist < f.stats.radius * 0.8) floor = c.top;
   }
   return floor;
 }
@@ -531,7 +542,7 @@ function separate({ fighters, land }) {
     for (let j = i + 1; j < fighters.length; j++) {
       const a = fighters[i];
       const b = fighters[j];
-      if (a.down > 0 || b.down > 0 || a.dash > 0 || b.dash > 0 || tooFarApart(a, b)) continue;
+      if (a.down > 0 || b.down > 0 || a.ride || b.ride || a.dash > 0 || b.dash > 0 || tooFarApart(a, b)) continue;
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const dist = Math.hypot(dx, dz);
@@ -567,7 +578,7 @@ function strike(attacker, { fighters, events }) {
   for (const target of fighters) {
     // Players are a team, and nobody can hurt a villager.
     if (target.kind === attacker.kind || target.kind === 'villager' || attacker.hitThisSwing.has(target)) continue;
-    if (target.down > 0 || target.safe > 0 || target.dash > 0) continue;
+    if (target.down > 0 || target.safe > 0 || target.dash > 0 || target.ride) continue;
     const dx = target.x - attacker.x;
     const dz = target.z - attacker.z;
     const dist = Math.hypot(dx, dz) || 0.001;
@@ -820,7 +831,7 @@ function rockInput(f, { fighters, land }, dt) {
   let best = f.stats.sight;
   for (const p of fighters) {
     if (f.taunter) break;
-    if (p.kind !== 'player' || p.down > 0 || levelsApart(p, f) || inVillage(p)) continue;
+    if (p.kind !== 'player' || p.down > 0 || p.ride || levelsApart(p, f) || inVillage(p)) continue;
     if (Math.hypot(p.x - f.spawn.x, p.z - f.spawn.z) > f.stats.roam) continue;
     const dist = Math.hypot(p.x - f.x, p.z - f.z);
     if (dist < best) { best = dist; target = p; }

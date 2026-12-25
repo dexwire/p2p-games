@@ -1,6 +1,7 @@
 // The shape of the world: hills, biomes, paths, lava and everything that can be bumped into.
 // No rendering here. environment.js draws what this file lays out, and sim.js walks on it.
 import { createCaves } from './caves.js';
+import { ISLE, WHIRL, aloft, layIsland, layWays } from './island.js';
 import { edgeOf } from './sim.js';
 import { mix, noise, random, smooth } from './noise.js';
 
@@ -16,6 +17,7 @@ export const PLACES = {
   crystal: { x: 63, z: -51, name: 'The Crystal Hollow' },
   colony: { x: 36, z: -24, name: 'Emberden' },
   treehouse: { x: -62, z: 42, name: 'Acorn Keep' },
+  sky: { x: ISLE.x, z: ISLE.z, name: 'Moonfeather Isle' },
 };
 const { forest: GROVE, snow: PEAK, volcano: VOLCANO, treehouse: TREE } = PLACES;
 
@@ -51,6 +53,9 @@ export class Land {
   /** True for a point in a cave. */
   under(x, y, z) { return this.caves?.holds(x, y, z) ?? false; }
 
+  /** True up on the owls' island, or in the air around it. */
+  aloft() { return false; }
+
   /** The floor below a point, wherever it is. */
   floorAt(x, y, z) { return this.height(x, z, this.under(x, y, z)); }
 
@@ -62,7 +67,10 @@ export class Land {
   /** In lava: the direction out of it. Otherwise null. */
   lava() { return null; }
 
-  /** Obstacles around a point: { x, z, r } or { x, z, w, d, yaw }, and top and bottom, the heights of its sides. */
+  /**
+   * Obstacles around a point: { x, z, r } or { x, z, w, d, yaw }, and top and bottom, the heights of its sides.
+   * endless: too high to stand on, like a tree.
+   */
   near(x, z, under = false) {
     return this.#cells[Number(under)].get(Math.floor(x / CELL) * 1000 + Math.floor(z / CELL)) ?? this.#none;
   }
@@ -78,7 +86,7 @@ export class Land {
   }
 }
 
-/** How much of each biome a point belongs to, from 0 to 1. What is left over is meadow. */
+/** How much of each biome a point belongs to, from 0 to 1. */
 export function biomes(x, z) {
   const warp = (noise(x * 0.045 + 80, z * 0.045 + 80) - 0.5) * 26;
   const share = (p, r) => smooth(r + 6, r - 8, Math.hypot(x - p.x, z - p.z) + warp);
@@ -86,7 +94,7 @@ export function biomes(x, z) {
   const snow = share(PEAK, 52);
   const volcano = share(VOLCANO, 49);
   const total = Math.max(1, forest + snow + volcano);
-  return { forest: forest / total, snow: snow / total, volcano: volcano / total };
+  return { forest: forest / total, snow: snow / total, volcano: volcano / total, meadow: Math.max(0, 1 - (forest + snow + volcano) / total) };
 }
 
 // Waypoints. They leave the village and end in the middle of each biome.
@@ -281,7 +289,9 @@ export function createLand() {
     const y = height(prop.x, prop.z);
     props.push({ y, yaw: rand() * Math.PI * 2, scale: 1, ...prop });
     if (collider) {
-      colliders.push({ x: prop.x, z: prop.z, ...collider, top: collider.tall === undefined ? Infinity : y + collider.tall });
+      // Tall things end somewhere, so that they are not in the way up on the owls' island.
+      const endless = collider.tall === undefined;
+      colliders.push({ x: prop.x, z: prop.z, ...collider, endless, top: endless ? Math.max(y + 14, ISLE.top - 6) : y + collider.tall });
     }
     return y;
   };
@@ -304,6 +314,12 @@ export function createLand() {
     }
   }
   taken.push({ x: -11, z: 31, r: 9 });
+  taken.push({ x: WHIRL.x, z: WHIRL.z, r: 9 }); // an open field for the whirlwind
+  const isle = layIsland();
+  props.push(...isle.props);
+  const ways = layWays(height);
+  for (const end of ways.balloon) props.push({ kind: 'landing', ...end, yaw: 0.5, scale: 1 });
+  colliders.push(...isle.colliders);
 
   // Rocks frame every opening of the caves.
   for (const m of caves.mouths) {
@@ -439,7 +455,6 @@ export function createLand() {
       const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 104;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const b = biomes(x, z);
-      b.meadow = 1 - b.forest - b.snow - b.volcano;
       if (rand() > suits(b) || !free(x, z, gap) || pathDistance(x, z) < gap * 0.6 + 1.4 || slope(x, z) > 0.8) continue;
       make(x, z, b);
       taken.push({ x, z, r: gap });
@@ -524,9 +539,10 @@ export function createLand() {
       { x: TREE.x - 3, z: TREE.z - 9.6, yaw: 0.3, folk: 'gnome', roam: 2 },
       { x: TREE.x + 0.3, z: TREE.z - 4.4, y: deck, yaw: 0, folk: 'gnome', roam: 1 },
       { x: TREE.x + 0.6, z: TREE.z + 3.4, y: deck + OAK_FORT.decks[1].up - OAK_FORT.decks[0].up, yaw: 3, folk: 'gnome', roam: 0.5 },
+      ...isle.owls,
     ],
     spawns: [-3.3, -1.1, 1.1, 3.3].map((x) => ({ x, y: 0, z: 10, yaw: 0 })),
-  }), { props, pools, ice, stream, stairs: oakStairs(TREE, height(TREE.x, TREE.z)), streamWidth: STREAM_WIDTH, size: SIZE });
+  }), { props, pools, ice, stream, stairs: oakStairs(TREE, height(TREE.x, TREE.z)), streamWidth: STREAM_WIDTH, size: SIZE, aloft, ways });
 }
 
 /** The name of the place a point belongs to, or null in the meadows between. */

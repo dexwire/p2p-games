@@ -21,14 +21,15 @@ Y switches hero. Several players can play the same one: each player keeps their 
 - **Cinder Mountain**, to the east: a volcano. Lava throws heroes back out and costs a heart.
 - **The Crystal Hollow**, underground: a cavern full of glowing crystals, with monsters of its own. One tunnel leads there from Frostpeak and one from Cinder Mountain, so it is also a way from one to the other.
 - **Emberden**, the kobold colony in the cavern next door, a safe place with a campfire. It has two small tunnels of its own to the meadow, and a passage straight to the crystals.
+- **Moonfeather Isle**, a floating island high over the open field in the south, where the owls live. There are two ways up: walk into the **whirlwind** in the field, or climb into the **balloon** in the goblin village with X. The balloon waits a moment so that others can climb in, holds all four, and comes back when someone waits at its landing place. To get down, jump off the edge (falling does not hurt) or take the balloon.
 
-The round map shows the tunnels and caverns through the hills.
+The round map shows the whirlwind, the balloon, and the tunnels and caverns through the hills.
 
 A hero who runs out of hearts wakes up at the closest campfire.
 
 ## Quests, gold and the shop
 
-Nine villagers have a ❗ over their head. Walk up and press X to take their quest. There are two kinds: beat 1 to 3 rock monsters in one place, or gather 2 to 4 things that lie around there, by walking into them.
+Twelve villagers have a ❗ over their head. Walk up and press X to take their quest. There are two kinds: beat 1 to 3 rock monsters in one place, or gather 2 to 4 things that lie around there, by walking into them.
 
 | Who | Quest | Gold for each |
 | --- | --- | --- |
@@ -39,8 +40,11 @@ Nine villagers have a ❗ over their head. Walk up and press X to take their que
 | Gnomes, at the oak | Mushrooms in the forest 🍄 | 5 |
 | | Herbs from the snow 🌿 | 7 |
 | | Monsters in the forest | 10 |
+| Owls, on the island. They only ask for things | Sunflowers from the open field 🌻 | 5 |
+| | Fallen stars in the snow ⭐ | 9 |
+| | Lost books at the volcano 📘 | 10 |
 
- Everyone works on the same quests. A golden arrow by each hero and a beam of light show the way to the closest goal, through the caves or up the stairs of the oak if need be, and the map shows the monsters and things. When it is done, the arrow leads back to the villager. Press X there, and every player gets the full pay.
+Everyone works on the same quests. A golden arrow by each hero and a beam of light show the way to the closest goal, through the caves up the stairs of the oak, or to the whirlwind or balloon if need be, and the map shows the monsters and things. When it is done, the arrow leads back to the villager. Press X there, and every player gets the full pay.
 
 The tailor by the purple and yellow stall (🛍️) sells hats, glasses, neckwear and trails. Press X, choose with left and right, and press A to buy, put on or take off. B leaves. The others can play on meanwhile. Gold and clothes belong to the player number, fit every hero, and stay saved in the browser on that device.
 
@@ -76,13 +80,14 @@ The game lowers its sharpness by itself when a device can't keep up.
 - `src/sim.js`: the rules. Speeds are in `TUNING`; each hero's A and B moves in `MOVES`; hearts, reach and timing are in `STATS`, and the swings in `COMBOS`.
 - `src/land.js`: the shape of the map, and where everything stands. No drawing.
 - `src/caves.js`: the tunnels and caverns below: where they run, how high they are, and the way through them. No drawing.
+- `src/island.js`: the owls' island: its shape, what stands on it, and the paths of the whirlwind and the balloon. `src/rides.js`: who rides them and when they leave. No drawing.
 - `src/input.js`: controllers and keyboard.
 - `src/heroes.js`: the four heroes. `src/sculpt.js` melts simple shapes into one smooth body with bones; `src/gear.js` has what they carry and the glow around it.
 - `src/poses.js`, `src/rig.js`: how the heroes stand, run and fight, and what moves them there.
 - `src/bodies.bin`: the finished bodies, so the game starts fast. After a change to `heroes.js` or `sculpt.js`, run `npm run bake`. A test fails if you forget. `src/bodies.js` reads the file.
-- `src/rockmonster.js`, `src/villagers.js`: monsters and villagers. The goblins, kobolds and gnomes are simpler, dyed versions of the heroes' bodies.
+- `src/rockmonster.js`, `src/villagers.js`: monsters and villagers. The goblins, kobolds, gnomes and owls are simpler, dyed versions of the heroes' bodies.
 - `src/environment.js`, `src/props.js`, `src/effects.js`: the ground, trees, houses, light, weather, dust and sparks.
-- `src/underground.js`: draws the caves and the light in them. `src/dwellings.js`: goblin huts, kobold burrows, the gnomes' oak, crystals and cave openings.
+- `src/underground.js`: draws the caves and the light in them. `src/dwellings.js`: goblin huts, kobold burrows, the gnomes' oak, crystals and cave openings. `src/owlery.js`: the floating rock and the owl houses. `src/skyride.js`: the whirlwind, the balloon and the clouds.
 - `src/minimap.js`: the small round map.
 - `src/pickups.js`: the things to gather.
 - `src/shots.js`: stones, magic balls and bombs in flight.

@@ -7,6 +7,7 @@ import { createChaseCamera, createFighterView, createRenderer, createStage } fro
 import { HEROES, PLAYER_COLORS } from './heroes.js';
 import { splitScreen } from './layout.js';
 import { BIOME_SIGNS, createQuests, gather, goalOf, payOf, signOf, stepQuests, talkTo, wordsOf } from './quests.js';
+import { board, canBoard } from './rides.js';
 import { createGuide, createSign } from './guide.js';
 import { createPickups } from './pickups.js';
 import { createShop } from './shop.js';
@@ -158,9 +159,9 @@ function layout() {
 }
 addEventListener('resize', layout);
 
-// The villager this player can do business with now: { villager, quest } or { villager, shop }. Null if there is none.
+// What this player can do here with X: { villager, quest }, { villager, shop } or { ride }. Null if there is nothing.
 function businessOf({ fighter: f }) {
-  if (f.down > 0) return null;
+  if (f.down > 0 || f.ride) return null;
   let found = null;
   let best = shopkeeper.stats.hears;
   const offer = (villager, what) => {
@@ -173,10 +174,15 @@ function businessOf({ fighter: f }) {
     if (quest.state === 'open' || quest.state === 'ready') offer(villagers[quest.giver], { quest });
   }
   offer(shopkeeper, { shop: true });
+  if (canBoard(world, f)) offer(world.balloon, { ride: true });
   return found;
 }
 
-function doBusiness(player, { villager, quest }) {
+function doBusiness(player, { villager, quest, ride }) {
+  if (ride) {
+    board(world, player.fighter);
+    return;
+  }
   if (!quest) {
     player.shop.enter();
     return;
@@ -207,7 +213,7 @@ function visitVillage(player, state, dt) {
   const business = shop.open ? null : businessOf(player);
   hud.talk.hidden = !business;
   if (business) {
-    const sign = business.shop ? '🛍️' : business.quest.state === 'ready' ? '💰' : '💬';
+    const sign = business.ride ? '🎈' : business.shop ? '🛍️' : business.quest.state === 'ready' ? '💰' : '💬';
     if (hud.talk.lastChild.textContent !== sign) hud.talk.lastChild.textContent = sign;
   }
   // The hero stands still in the shop, and until B is let go after leaving, so that it does not start a special move.
@@ -285,8 +291,9 @@ function update(dt, seconds) {
   lineup.forEach((v) => v.update(dt, seconds));
   shots.update(world.shots, seconds);
   effects.update(dt);
-  environment.update(seconds);
-  const marks = [];
+  environment.update(seconds, world.balloon);
+  const [whirl] = land.ways.whirl;
+  const marks = [{ x: whirl.x, z: whirl.z, sign: '🌪️' }, { x: world.balloon.x, z: world.balloon.z, sign: '🎈' }];
   signs[villagers.indexOf(shopkeeper)].update(shopkeeper, '🛍️', seconds, villagerViews[villagers.indexOf(shopkeeper)].tall);
   for (const quest of quests) {
     const giver = villagers[quest.giver];
@@ -301,9 +308,9 @@ function update(dt, seconds) {
   minimap.update(players, marks);
   for (const p of players) {
     updateHud(p, inputs.get(p.device));
-    p.guide.update(p.fighter, p.shop.open ? null : goalOf(quests, p.fighter, world.fighters, land), dt, seconds);
+    p.guide.update(p.fighter, p.shop.open || p.fighter.ride ? null : goalOf(quests, p.fighter, world.fighters, land), dt, seconds);
     // The trail follows the distance, not the time.
-    p.walked += p.fighter.down > 0 ? 0 : Math.abs(p.fighter.speed) * dt;
+    p.walked += p.fighter.down > 0 || p.fighter.ride ? 0 : Math.abs(p.fighter.speed) * dt;
     const { trail } = p.outfit;
     if (p.walked > (trail === 'rainbow' ? 0.2 : 0.45)) {
       p.walked = 0;
@@ -326,7 +333,7 @@ function updateHud({ fighter: f, hud, wallet }, input) {
   if (hud.hearts.textContent !== hearts) hud.hearts.textContent = hearts;
   hud.lost.hidden = Boolean(input);
   // Announce each place on the way in.
-  const place = placeAt(f.x, f.z, land.under(f.x, f.y, f.z) ? land.caves : null);
+  const place = f.ride ? null : land.aloft(f.x, f.y, f.z) ? 'sky' : placeAt(f.x, f.z, land.under(f.x, f.y, f.z) ? land.caves : null);
   if (place && place !== hud.placeName) {
     hud.placeName = place;
     hud.place.textContent = PLACES[place].name;

@@ -134,6 +134,8 @@ const RECIPES = {
   land: [0.4, 2, (r) => hiss(thud(silence(0.3), 85, 0.16, 1), r, { length: 0.16, pitch: 500, narrow: 0.5, gain: (t) => 0.5 * strike(t, 0.16, 0.004) })],
   roll: [0.34, 2, (r) => thud(swish(swish(silence(0.5), r, { length: 0.26, from: 250, to: 800, narrow: 0.6 }), r, { at: 0.18, length: 0.28, from: 220, to: 600, narrow: 0.6, gain: 0.8 }), 95, 0.12, 0.5, 0.16)],
   wings: [0.5, 2, (r) => swish(swish(silence(0.62), r, { length: 0.3, from: 130, to: 620, narrow: 0.7, peak: 0.4 }), r, { at: 0.27, length: 0.32, from: 120, to: 480, narrow: 0.7, peak: 0.4, gain: 0.7 })],
+  whirl: [0.5, 1, (r) => [0, 0.7, 1.5, 2.3].reduce((out, at, i) => swish(out, r, { at, length: 1.4, from: 180 + i * 90, to: 700 + i * 220, narrow: 1.2, peak: 0.45, gain: 0.7 }), silence(4))],
+  burner: [0.4, 2, (r) => hiss(silence(1.7), r, { length: 1.6, kind: 'low', pitch: (t) => 900 - t * 250, gain: (t) => 0.9 * swell(t, 1.6, 0.25) })],
   flap: [0.24, 3, (r) => swish(silence(0.36), r, { length: 0.34, from: 110, to: 420, narrow: 0.7, peak: 0.4 })],
 
   // Weapons
@@ -173,6 +175,7 @@ const RECIPES = {
 
   // Village
   talk: [0.3, 4, (r) => [0, 1, 2].reduce((out, i) => ring(out, wood(note(9 + Math.floor(r() * 6) * 2)), { at: i * (0.1 + r() * 0.03), gain: 0.8 - i * 0.12 }), silence(0.45))],
+  hoot: [0.4, 3, (r) => [[0, 0.16], [0.24, 0.3]].reduce((out, [at, length]) => ring(out, [[330 + r() * 24, 1, length], [660, 0.12, length * 0.6]], { at, attack: 0.05, gain: 0.7 }), silence(0.9))],
   accept: [0.5, 1, (r) => [0, 7, 12, 16, 19].reduce((out, n, i) => pluck(out, r, { at: i * 0.035, pitch: note(n), gain: 0.35, length: 1.9, soft: 0.4 }), silence(2.1))],
   pickup: [0.42, 1, (r) => [[12, 0], [19, 0.07]].reduce((out, [n, at]) => pluck(out, r, { at, pitch: note(n), gain: 0.4, length: 0.8 }), silence(1))],
   ready: [0.48, 1, (r) => [[12, 0], [16, 0.12], [19, 0.24], [24, 0.4]].reduce((out, [n, at]) => ring(pluck(out, r, { at, pitch: note(n), gain: 0.35, length: 1.4 }), chime(note(n + 12), 0.9), { at, gain: 0.12 }), silence(2))],
