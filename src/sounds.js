@@ -133,6 +133,7 @@ const RECIPES = {
   jump: [0.2, 2, (r) => swish(silence(0.24), r, { length: 0.22, from: 350, to: 1100, narrow: 0.7, peak: 0.35 })],
   land: [0.4, 2, (r) => hiss(thud(silence(0.3), 85, 0.16, 1), r, { length: 0.16, pitch: 500, narrow: 0.5, gain: (t) => 0.5 * strike(t, 0.16, 0.004) })],
   roll: [0.34, 2, (r) => thud(swish(swish(silence(0.5), r, { length: 0.26, from: 250, to: 800, narrow: 0.6 }), r, { at: 0.18, length: 0.28, from: 220, to: 600, narrow: 0.6, gain: 0.8 }), 95, 0.12, 0.5, 0.16)],
+  bounce: [0.55, 2, (r) => ring(thud(silence(0.55), 92, 0.4, 1), [[138, 0.5, 0.3], [212, 0.25, 0.2]], { bend: -0.5, attack: 0.002, gain: 0.8 + r() * 0.1 })],
   wings: [0.5, 2, (r) => swish(swish(silence(0.62), r, { length: 0.3, from: 130, to: 620, narrow: 0.7, peak: 0.4 }), r, { at: 0.27, length: 0.32, from: 120, to: 480, narrow: 0.7, peak: 0.4, gain: 0.7 })],
   whirl: [0.5, 1, (r) => [0, 0.7, 1.5, 2.3].reduce((out, at, i) => swish(out, r, { at, length: 1.4, from: 180 + i * 90, to: 700 + i * 220, narrow: 1.2, peak: 0.45, gain: 0.7 }), silence(4))],
   burner: [0.4, 2, (r) => hiss(silence(1.7), r, { length: 1.6, kind: 'low', pitch: (t) => 900 - t * 250, gain: (t) => 0.9 * swell(t, 1.6, 0.25) })],

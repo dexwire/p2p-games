@@ -10,7 +10,7 @@ import { bombKit } from './shots.js';
 import { createRig } from './rig.js';
 import { WRIST } from './gear.js';
 
-// moves: what A, X and B do, shown on screen. The rules are in sim.js.
+// moves: what the bottom, left and right buttons do, shown on screen. The rules are in sim.js.
 export const HEROES = [
   { name: 'Blinx', color: '#f0693c', moves: ['Jump', 'Sword', 'Dash'], build: blinx }, // kobold
   { name: 'Sledge', color: '#b06cff', moves: ['Jump, then fly', 'Hammer', 'Block'], build: sledge }, // owlin

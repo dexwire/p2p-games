@@ -249,7 +249,7 @@ export function createEffects(scene, land) {
     },
     play(event) {
       const at = event;
-      if (event.type === 'land' || event.type === 'jump') puff(at, 6, 1.8, 0.13);
+      if (event.type === 'land' || event.type === 'jump' || event.type === 'bounce') puff(at, 6, 1.8, 0.13);
       if (event.type === 'airjump') {
         puff(at, 8, 2.4, 0.12);
         burst(sparks, 8, at, { speed: 2.2, up: 0.6, size: 0.06, life: 0.35, gravity: 2, colors: [HEROES[event.fighter.hero].color, '#ffffff'] });

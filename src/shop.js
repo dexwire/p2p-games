@@ -1,5 +1,6 @@
 // The shop panel of one player. The hero tries on whatever is selected.
 import { ITEMS } from './cosmetics.js';
+import { rings, stick } from './buttons.js';
 import { choose, saveWallets } from './wallet.js';
 
 /** element: the player's view. dress(wearing) changes what the hero wears. */
@@ -7,7 +8,7 @@ export function createShop(element, wallet, dress, sound) {
   const panel = document.createElement('div');
   panel.className = 'shop';
   panel.hidden = true;
-  panel.innerHTML = `<div class="goods">${ITEMS.map((item) => `<span><i>${item.icon}</i><small></small></span>`).join('')}</div><p><kbd>◀ ▶</kbd> <kbd class="a">A</kbd> <span class="deal"></span> <kbd class="b">B</kbd> 👋</p>`;
+  panel.innerHTML = `<div class="goods">${ITEMS.map((item) => `<span><i>${item.icon}</i><small></small></span>`).join('')}</div><p>${stick('sides')} ${rings('jump')} <span class="deal"></span> ${rings('block')} 👋</p>`;
   element.append(panel);
   const cells = [...panel.querySelectorAll('.goods span')];
   const deal = panel.querySelector('.deal');

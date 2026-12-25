@@ -1,16 +1,20 @@
 {
   "id": "./",
-  "name": "Bonk Buddies",
-  "short_name": "Bonk Buddies",
-  "description": "A splitscreen controller game for kids.",
+  "name": "Adventure Valley",
+  "short_name": "Adventure Valley",
+  "description": "Explore a valley full of caves, islands and quests together. A splitscreen game for kids, for 1 to 4 controllers.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "categories": ["games", "kids"],
   "background_color": "#2b2a24",
   "theme_color": "#2b2a24",
   "icons": [
-    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

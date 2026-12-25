@@ -80,6 +80,7 @@ const COMBO_PAUSE = 0.4; // seconds after a swing in which the next press still 
 const STEP_UP = 0.3;
 const BUFFER = 0.12; // a press slightly too early still counts
 const ATTACK_BUFFER = 0.42; // longer, so tapping quickly runs through the combo
+const CLIMB = 0.9; // onto a pointed roof, a hero pulls themselves up this far
 const COYOTE = 0.1; // a jump slightly after leaving a ledge still counts
 
 const STEEPEST = 1.25; // rise over run that can still be walked up
@@ -153,7 +154,7 @@ export function changeHero(f, hero, events) {
 
 /**
  * inputs: Map of fighter -> { x, y, jump, attack, block }. jump/attack are true on the press only.
- * Things worth showing (jump, airjump, roll, dash, land, swing, windup, slam, shoot, throw, fizzle, boom,
+ * Things worth showing (jump, airjump, roll, dash, land, swing, windup, slam, shoot, throw, fizzle, boom, bounce,
  * hit, block, taunt, burn, finisher, change, down, return, whirl, board, lift, dock) are added to world.events.
  */
 export function step(world, inputs, dt) {
@@ -408,6 +409,16 @@ function stepFighter(f, input, dt, world) {
     if (!wasGrounded && impact > 4) emit(events, 'land', f);
   }
 
+  // A drum throws heroes up, high enough for a roof.
+  const drum = f.kind === 'player' && f.grounded && land.drums.find((d) => Math.abs(d.y - f.y) < 0.4 && Math.hypot(d.x - f.x, d.z - f.z) < d.r);
+  if (drum) {
+    f.vy = drum.speed;
+    f.grounded = false;
+    f.airJumps = 1;
+    f.coyote = f.jumpBuffer = f.dash = 0;
+    emit(events, 'bounce', f);
+  }
+
   if (f.kind === 'player') {
     const out = under ? null : land.lava(f.x, f.y, f.z);
     if (out) burn(f, out, events);
@@ -480,10 +491,19 @@ export function edgeOf(c, x, z) {
   return { dist, x: nx * cos + nz * sin, z: -nx * sin + nz * cos };
 }
 
+/** The height of an obstacle at a point. A pointed roof rises from its edge (top) to the middle (peak). */
+export function topOf(c, x, z) {
+  if (c.peak === undefined) return c.top;
+  return c.peak - (c.peak - c.top) * Math.min(1, Math.max(0, Math.hypot(x - c.x, z - c.z) - 0.4) / (c.r - 0.4));
+}
+
+const stepOnto = (c) => (c.peak === undefined ? STEP_UP : CLIMB);
+
 function floorUnder(f, land, under) {
   let floor = land.height(f.x, f.z, under);
   for (const c of land.near(f.x, f.z, under)) {
-    if (!c.endless && c.top <= f.y + STEP_UP && c.top > floor && edgeOf(c, f.x, f.z).dist < f.stats.radius * 0.8) floor = c.top;
+    const top = topOf(c, f.x, f.z);
+    if (!c.endless && top <= f.y + stepOnto(c) && top > floor && edgeOf(c, f.x, f.z).dist < f.stats.radius * 0.8) floor = top;
   }
   return floor;
 }
@@ -514,7 +534,7 @@ function collide(f, land, under = land.under(f.x, f.y, f.z)) {
     }
   }
   for (const c of land.near(f.x, f.z, under)) {
-    if (f.y >= c.top - STEP_UP || f.y + f.stats.height * 0.9 <= c.bottom) continue;
+    if (f.y >= topOf(c, f.x, f.z) - stepOnto(c) || f.y + f.stats.height * 0.9 <= c.bottom) continue;
     const { dist, x, z } = edgeOf(c, f.x, f.z);
     if (dist >= radius) continue;
     f.x += x * (radius - dist);

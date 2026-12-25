@@ -56,12 +56,14 @@ export function createMinimap(element, survey, caves, radius) {
         marks[i].style.left = at(mark.x);
         marks[i].style.top = at(mark.z);
       }
-      players.forEach(({ fighter: f }, i) => {
+      for (let i = players.length; i < dots.length; i++) dots[i].hidden = true;
+      players.forEach(({ fighter: f, slot }, i) => {
         if (!dots[i]) {
           dots[i] = document.createElement('i');
           element.append(dots[i]);
         }
-        dots[i].style.background = PLAYER_COLORS[i];
+        dots[i].hidden = false;
+        dots[i].style.background = PLAYER_COLORS[slot];
         dots[i].style.left = at(f.x);
         dots[i].style.top = at(f.z);
         dots[i].style.transform = `translate(-50%, -50%) rotate(${(-f.yaw).toFixed(2)}rad)`;
