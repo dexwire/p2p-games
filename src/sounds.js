@@ -159,6 +159,18 @@ const RECIPES = {
     // It rolls away over the hills
     return hiss(out, r, { at: 0.04, length: 2.1, kind: 'low', pitch: (t) => 110 + 900 * Math.exp(-t * 5), gain: (t) => 1.1 * strike(t, 2, 0.01) * (0.65 + 0.35 * Math.sin(t * 19 + 3 * Math.sin(t * 7))) });
   }],
+  // The sword sings, then the flames roar up
+  blaze: [0.8, 2, (r) => {
+    const out = ring(swish(thud(silence(1.5), 62, 0.4, 0.7), r, { length: 0.4, from: 400, to: 2100, narrow: 1.2, peak: 0.3, gain: 0.7 }), steel(740, 0.7), { gain: 0.1, attack: 0.02 });
+    hiss(out, r, { at: 0.03, length: 1.4, kind: 'low', pitch: (t) => 300 + 1500 * Math.exp(-t * 3.5), gain: (t) => 1.1 * swell(t, 1.4, 0.12) * (0.75 + 0.25 * Math.sin(t * 43 + 3 * Math.sin(t * 17))) });
+    return grains(out, r, { count: 22, length: 1.1, at: 0.15, pitch: [900, 3200], ring: 0.008, gain: 0.2, fall: 0.6 });
+  }],
+  singe: [0.3, 3, (r) => grains(hiss(silence(0.6), r, { length: 0.5, pitch: (t) => 1500 - t * 1400, narrow: 0.6, gain: (t) => 0.7 * swell(t, 0.5, 0.2) }), r, { count: 8, length: 0.4, pitch: [900, 2800], ring: 0.008, gain: 0.25 })],
+  charge: [0.34, 1, (r) => swish(ring(silence(0.9), [...chime(note(12), 0.8), ...chime(note(19), 0.6)], { gain: 0.45, attack: 0.01 }), r, { length: 0.5, from: 300, to: 1500, peak: 0.8, gain: 0.3 })],
+  nova: [0.9, 2, (r) => {
+    const out = [12, 19, 24, 28].reduce((o, n, i) => ring(o, chime(note(n), 1.7 - i * 0.2), { at: i * 0.012, gain: 0.26, attack: 0.004 }), thud(silence(2), 48, 0.7, 1));
+    return hiss(out, r, { length: 1, kind: 'low', pitch: (t) => 180 + 2400 * Math.exp(-t * 6), gain: (t) => 0.8 * strike(t, 0.9, 0.006) });
+  }],
   dome: [0.42, 2, (r) => swish(ring(silence(1.1), [...chime(note(12), 1), ...chime(note(19.1), 0.8), ...chime(note(24), 0.6)], { gain: 0.4, attack: 0.006 }), r, { length: 0.3, from: 500, to: 1400, peak: 0.2, gain: 0.35 })],
 
   // Rock monsters

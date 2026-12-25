@@ -102,6 +102,7 @@ export function createTheater(element, { land, scene, effects, shots, audio, her
         effects.play(event);
         audio.play(event);
         if (event.type === 'hit') shake = Math.max(shake, 0.25);
+        if (event.type === 'blaze' || event.type === 'nova') shake = Math.max(shake, 0.7);
       }
       film.world.events.length = 0;
 

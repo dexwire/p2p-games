@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { changeHero, BOMB, COMBOS, STORM, createFighter, createWorld, edgeOf, step, STATS, TUNING } from '../src/sim.js';
+import { changeHero, BOMB, COMBOS, DASH, FIRE, NOVA, SPIN, STORM, createFighter, createWorld, edgeOf, step, STATS, TUNING } from '../src/sim.js';
 import { createLand, Land, PATHS } from '../src/land.js';
 import { splitScreen } from '../src/layout.js';
 
@@ -313,10 +313,45 @@ test('Rang and Muddletop roll where the stick points, and nothing hurts them on 
 
 test('Blinx dashes through a monster and cuts it once', () => {
   const [p, r] = [player(9, 9), rock(9, 6)];
-  run([p, r], [{ block: true }], 0.4);
+  run([p, r], [{ block: true }], DASH.time);
   assert.ok(p.z < 5);
-  assert.equal(r.hearts, STATS.rock.hearts - 2);
+  assert.equal(r.hearts, STATS.rock.hearts - DASH.hurts);
   assert.equal(p.hearts, STATS.player.hearts);
+});
+
+test('the dash ends in a whirl that sets everyone around on fire, and the fire goes out again', () => {
+  const p = player(9, 9), friend = player(10, 2);
+  const near = [rock(6.4, 1.5), rock(11.6, 1.5)], far = rock(9, -9);
+  const all = [p, ...near, far, friend];
+  for (const r of near) r.stun = 9;
+  run(all, [{ block: true }], DASH.time + SPIN.strike + 0.05);
+  for (const r of near) assert.ok(r.hearts === STATS.rock.hearts - SPIN.hurts && r.fire);
+  run(all, [{}], FIRE.every * FIRE.times + 1);
+  for (const r of near) assert.ok(r.hearts === STATS.rock.hearts - SPIN.hurts - FIRE.times && !r.fire);
+  assert.deepEqual([far.hearts, friend.hearts], [STATS.rock.hearts, STATS.player.hearts]);
+});
+
+test('fire can finish off a monster, once', () => {
+  const [p, r] = [player(9, 9), rock(9, 0)];
+  Object.assign(r, { hearts: 1, stun: 9, fire: { by: p, times: 2, next: 0.1 } });
+  const world = { fighters: [p, r], events: [], shots: [], land: field };
+  for (let i = 0; i < 180; i++) step(world, new Map(), 1 / 60);
+  assert.ok(r.down > 0 && !r.fire);
+  assert.equal(world.events.filter((e) => e.type === 'down').length, 1);
+});
+
+test('holding the dome for three seconds sets off a blast around Muddletop, letting go starts over', () => {
+  const p = player(5, 13, 0, MUDDLETOP);
+  const near = [rock(5, 9.5), rock(8.5, 15)], far = rock(5, 4), friend = player(4, 13);
+  const all = [p, ...near, far, friend];
+  for (const r of [...near, far]) r.stun = 99;
+  run(all, [{ block: true }], NOVA.hold - 0.2);
+  run(all, [{}], 0.1);
+  run(all, [{ block: true }], NOVA.hold - 0.2);
+  assert.equal(near[0].hearts, STATS.rock.hearts);
+  run(all, [{ block: true }], 0.3);
+  for (const r of near) assert.equal(r.hearts, STATS.rock.hearts - NOVA.hurts);
+  assert.deepEqual([far.hearts, friend.hearts, p.blocking], [STATS.rock.hearts, STATS.player.hearts, true]);
 });
 
 test('Sledge flies high on the second jump and comes down slowly; a third press folds the wings', () => {

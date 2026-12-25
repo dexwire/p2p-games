@@ -67,9 +67,14 @@ test('Sledge strikes the giant with lightning from the air, and lands with a thu
   assert.ok(events.some((e) => e.type === 'down' && e.kind === 'rock'));
 });
 
+test('the party ends with a thunderclap and a blast of magic', () => {
+  const { events } = watch('ending', 4, 4);
+  assert.deepEqual(events.filter((e) => ['storm', 'nova'].includes(e.type)).map((e) => e.type), ['storm', 'nova']);
+});
+
 test('Blinx beats the monster before the friends come, and Muddletop reaches Rang', () => {
   const { events } = watch('blinx', 1, 2);
-  assert.ok(events.some((e) => e.type === 'down' && e.kind === 'rock'));
+  assert.ok(events.some((e) => e.type === 'down' && e.kind === 'rock') && events.some((e) => e.type === 'blaze'));
   assert.ok(!events.some((e) => e.type === 'down' && e.kind === 'player'));
   const { scene } = watch('rang', 0, 1);
   const { rang, muddletop } = scene.cast;
