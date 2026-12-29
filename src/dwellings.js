@@ -1,7 +1,8 @@
 // Models of the three small peoples: goblin huts, the kobolds' burrows and the gnomes' oak, plus what stands in the caves.
 // Like props.js, each builder returns a Kit.
 import * as THREE from '../vendor/three.module.js';
-import { Kit, ball, boulder, box, cone, lathe, limb, plume, ring, rod } from './kit.js';
+import { Kit, ball, boulder, box, cone, crown, lathe, limb, plume, ring, rod } from './kit.js';
+import { TRUNK_DOOR } from './caves.js';
 import { OAK_FORT } from './land.js';
 import { mix, noise, random } from './noise.js';
 import { CRYSTAL_COLORS } from './underground.js';
@@ -39,11 +40,12 @@ export function porthole(kit, at, turn, r, { door = false, color = '#7a4a2c', gl
 // ---------------------------------------------------------------- Goblins
 
 // A lopsided hut of mud and planks under a big shaggy hat of straw, with whatever was lying around nailed onto it.
-function hut({ seed }) {
+function hut({ seed, look }) {
   const rand = random(seed * 23 + 9);
   const kit = new Kit();
   const mud = ['#a88a5c', '#9a7f5a', '#b0905f', '#8f7a54', '#a8845a', '#9c8658'][seed];
   const [low, high] = [['#7a6a2e', '#d2b860'], ['#6a6a34', '#b5b45e'], ['#8a6430', '#dda85a'], ['#6f5a34', '#c4a464'], ['#5f6a38', '#a8b05c'], ['#8a5a34', '#d49a5c']][seed];
+  const icy = look === 'snow' ? (p, n, c) => { if (noise(p.x * 1.3 + 30, p.z * 1.3 + 30, p.y) > 0.32) c.lerp(SNOW, 0.92); } : undefined; // snow on the straw
   const R = 2.35, WALL = 2.1;
   kit.add(lathe([[R * 0.98, -0.5], [R * 1.05, 0.3], [R * 1.02, 1.1], [R * 0.93, WALL], [R * 0.7, WALL + 0.5]], 26), mud, { finish: 'stone', top: '#d8bf8c', paint: (p, n, c) => {
     const l = 1 + (noise(p.x * 1.4 + 20, p.y * 1.4, p.z * 1.4 + 20 + seed * 9) - 0.5) * 0.14;
@@ -72,7 +74,7 @@ function hut({ seed }) {
     const [cx, cy, cz] = spine(t + 0.17);
     for (let i = 0; i < count; i++) {
       const a = ((i + (row % 2) * 0.5) / count) * Math.PI * 2;
-      kit.add(straw, rand() > 0.3 ? low : high, { at: [cx + Math.cos(a) * r * 0.86, cy, cz + Math.sin(a) * r * 0.86], rot: [0.85 + rand() * 0.14, -a - Math.PI / 2, (rand() - 0.5) * 0.2], order: 'YXZ', scale: [0.62, 1.05 + rand() * 0.3, 0.7], finish: 'cloth', top: high });
+      kit.add(straw, rand() > 0.3 ? low : high, { at: [cx + Math.cos(a) * r * 0.86, cy, cz + Math.sin(a) * r * 0.86], rot: [0.85 + rand() * 0.14, -a - Math.PI / 2, (rand() - 0.5) * 0.2], order: 'YXZ', scale: [0.62, 1.05 + rand() * 0.3, 0.7], finish: 'cloth', skin: 'thatch', top: high, paint: icy });
     }
   }
   const [tx, ty, tz] = spine(1);
@@ -142,7 +144,7 @@ function cauldron() {
 function cavemouth({ look }) {
   const rand = random(look.length * 7);
   const kit = new Kit();
-  const [stone, cover, from] = { snow: ['#7f8c9e', SNOW, 0.25], volcano: ['#3f383b', new THREE.Color('#6a4a40'), 0.7], kobold: ['#8a7a68', MOSS, 0.55] }[look];
+  const [stone, cover, from] = { snow: ['#7f8c9e', SNOW, 0.25], volcano: ['#3f383b', new THREE.Color('#6a4a40'), 0.7], kobold: ['#a8794e', new THREE.Color('#e4c48a'), 0.55], desert: ['#b5794a', new THREE.Color('#ecca8a'), 0.5], forest: ['#7c766a', MOSS, 0.35], canyon: ['#a8522e', new THREE.Color('#d8905c'), 0.55], mine: ['#5a4c46', new THREE.Color('#7a6248'), 0.6], marsh: ['#5f5e4c', new THREE.Color('#71863a'), 0.3], waterfall: ['#4f5a58', new THREE.Color('#6a8a44'), 0.35] }[look];
   const paint = (p, n, c) => { if (n.y > from) c.lerp(cover, 0.85); };
   const rock = (x, y, z, s) => kit.add(boulder(rand() * 90, 2, 0.4), stone, { at: [x, y, z], rot: [rand(), rand() * 6, rand()], scale: [s, s * 0.92, s * 1.05], finish: 'stone', paint });
   for (const [z, out, size, n] of [[0.1, 0.75, 1.1, 13], [-1.2, 1.6, 1.5, 11], [1.1, 1.75, 1.15, 9]]) {
@@ -154,6 +156,35 @@ function cavemouth({ look }) {
   }
   if (look === 'snow') for (let i = -4; i <= 4; i++) kit.add(cone(0.13, 0.7 + rand() * 0.8, 6), '#a8dcf4', { at: [i * 0.55, 5.1 - (i * i) * 0.12, 0.5], rot: [Math.PI, 0, 0], top: '#e8f8ff', finish: 'ice' });
   if (look === 'volcano') for (const s of [-1, 1]) for (let i = 0; i < 3; i++) kit.add(ball(8, 6), '#ff6a1c', { at: [s * (3.2 + i * 0.5), 0.6 + i * 1.3, 0.85], scale: [0.08, 0.35, 0.12], finish: 'glow' });
+  if (look === 'waterfall') {
+    // A lip of rock that the water runs over, and ferns that hang down beside it
+    for (let i = -3; i <= 3; i++) kit.add(boulder(i + 20, 2, 0.35), stone, { at: [i * 0.85, 6.15 - i * i * 0.07, 1.25], scale: [0.75, 0.42, 0.95], finish: 'stone', paint });
+  }
+  if (look === 'waterfall' || look === 'marsh') for (const s of [-1, 1]) for (let i = 0; i < 9; i++) {
+    const a = 0.25 + i * 0.12, out = 3.7 + rand() * 0.7, long = 1.1 + rand() * 1.2;
+    kit.add(leaf, '#4f7a3a', { at: [s * Math.cos(a) * out, Math.sin(a) * (out + 1.7), 1.75 + rand() * 0.3], rot: [-0.25, 0, s * 0.25], scale: [0.3 + rand() * 0.2, long, 0.3], top: '#a8c85a', finish: 'cloth' });
+    if (look === 'marsh' && i % 3 === 0) kit.add(ball(10, 8), '#7af0d8', { at: [s * (3.1 + i * 0.12), 0.8 + i * 0.5, 1.9], scale: 0.15, finish: 'glow' });
+  }
+  if (look === 'forest') for (const [x, y, z, s] of [[3.5, 0.2, 1.3, 1], [-3.7, 0.3, 1.2, 1.3], [-2.9, 4.1, 1, 0.8], [3.2, 3.6, 1.1, 0.9], [4.3, 0, 1.9, 0.7]]) {
+    // Glowing mushrooms show the way
+    kit.add(rod(0.1 * s, 0.15 * s, 0.9 * s, 8), '#eadfc8', { at: [x, y + 0.4 * s, z] }).add(new THREE.SphereGeometry(1, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#2fae8a', { at: [x, y + 0.8 * s, z], scale: [0.6 * s, 0.42 * s, 0.6 * s], top: '#b8ffe0', finish: 'crystal' });
+  }
+  if (look === 'desert') for (const s of [-1, 1]) for (let i = 0; i < 2; i++) kit.include(crystals({ seed: i + (s > 0 ? 0 : 2) }), { at: [s * (3.5 + i * 0.9), 0, 1.5 + i * 0.6], scale: 0.7 - i * 0.2 });
+  if (look === 'canyon' || look === 'mine') {
+    // Props, a lantern on each side, and a lump of gold over the way in
+    for (const s of [-1, 1]) {
+      beam(kit, [s * 2.75, -0.3, 1.2], [s * 2.5, 4.7, 1.2], 0.45, TIMBER, { top: TIMBER_LIGHT });
+      beam(kit, [s * 2.55, 3.4, 1.2], [s * 1.4, 4.75, 1.2], 0.25, TIMBER_LIGHT);
+      kit.add(ball(12, 8), WARM, { at: [s * 2.2, 2.9, 1.55], scale: [0.17, 0.24, 0.17], finish: 'glow' }).add(cone(0.24, 0.18, 8), IRON, { at: [s * 2.2, 3.2, 1.55], finish: 'metal' });
+    }
+    beam(kit, [-3.4, 4.8, 1.25], [3.4, 4.95, 1.25], 0.5, TIMBER_LIGHT);
+    kit.add(boulder(4, 1, 0.5), '#d8901c', { at: [0, 5.35, 1.4], scale: [0.62, 0.5, 0.45], top: '#ffcc3c', finish: 'crystal' });
+    for (const s of [-1, 1]) {
+      // Two crossed picks
+      kit.add(rod(0.05, 0.06, 2, 7), TIMBER_LIGHT, { at: [0, 4.9, 1.75], rot: [0, 0, s * 0.85] });
+      kit.add(limb([[-0.5, -0.12, 0], [0, 0.08, 0], [0.5, -0.12, 0]], [0.015, 0.09, 0.015], 7), IRON, { at: [-s * 0.72, 5.55, 1.75], rot: [0, 0, s * 0.85], finish: 'metal' });
+    }
+  }
   if (look === 'kobold') {
     // Props and a lintel, a horned skull and two red flags
     for (const s of [-1, 1]) {
@@ -294,19 +325,58 @@ function oakfort() {
     c.multiplyScalar(0.8 + ridge * 0.17);
     if (p.y < 4 && noise(p.x * 0.9 + 20, p.y * 0.8 + 20, p.z * 0.9 + 20) > 0.55) c.lerp(MOSS, 0.6);
   };
-  const T = OAK_FORT.trunk;
-  kit.add(limb([[0, -0.8, 0], [0, 1.4, 0], [0.1, 5, 0], [0, 9.5, 0.1], [0.1, 14, 0]], [T * 1.25, T * 0.98, T * 0.9, T * 0.84, T * 0.5], 30), BARK, { top: BARK_LIGHT, paint: bark });
+  const T = OAK_FORT.trunk, FOOT = OAK_FORT.foot.r;
+  const trunk = limb([[0, -0.8, 0], [0, 1.2, 0], [0, 3.2, 0], [0.1, 5.2, 0], [0, 9.5, 0.1], [0.1, 14, 0]], [FOOT * 1.2, FOOT * 1.02, FOOT * 0.95, T * 0.95, T * 0.84, T * 0.5], 72);
+  // It is hollow: an opening in the front, and no floor, so that the tunnel can lead down.
+  const { angle, r: wide, h: tall, out: sill } = TRUNK_DOOR, ax = Math.cos(angle), az = Math.sin(angle), corners = trunk.attributes.position;
+  const open = (i) => {
+    const x = corners.getX(i), y = corners.getY(i), z = corners.getZ(i);
+    if (x * ax + z * az < 0 && Math.hypot((x * az - z * ax) / wide, Math.max(0, y) / 1.65) < 1) return 2; // at the back, below the mound that the tunnel runs through
+    return y < -0.79 ? 1 : x * ax + z * az > 0 && Math.hypot((x * az - z * ax) / (wide + 0.15), Math.max(0, y - 1.6) / (tall - 1.45)) < 1 ? 2 : 0;
+  };
+  const kept = [], index = trunk.index.array;
+  for (let i = 0; i < index.length; i += 3) {
+    const three = [index[i], index[i + 1], index[i + 2]], gone = three.map(open);
+    if (!gone.includes(2) && !gone.every((g) => g === 1)) kept.push(...three);
+  }
+  trunk.setIndex(kept);
+  kit.add(trunk, BARK, { top: BARK_LIGHT, paint: bark });
   for (let i = 0; i < 10; i++) {
     const a = i * 0.63 + rand() * 0.2;
-    if (Math.abs(((a + Math.PI / 2) % (Math.PI * 2))) < 0.35 || Math.abs(a - Math.PI * 1.5) < 0.42) continue; // not in front of the door
-    const r = T + 1.6 + rand() * 0.9;
-    kit.add(limb([round(T * 0.6, a, 1.6), round(T * 1.12, a, 0.5), round(r, a + 0.12, -0.3)], [0.8, 0.5, 0.12], 10), BARK, { paint: bark });
+    if (Math.abs(((a + Math.PI / 2) % (Math.PI * 2))) < 0.35 || Math.abs(a - Math.PI * 1.5) < 0.42 || Math.cos(a - angle) > 0.62 || Math.cos(a - angle) < -0.7) continue; // not in front of the doors, nor in the tunnel
+    const r = FOOT + 1.6 + rand() * 0.9;
+    kit.add(limb([round(FOOT * 0.98, a, 1.4), round(FOOT * 1.1, a, 0.5), round(r, a + 0.12, -0.3)], [0.8, 0.5, 0.12], 10), BARK, { paint: bark });
+  }
+  // Two thick roots grow up and over the opening of the tunnel, with glowing mushrooms on them
+  const door = (out, side, y) => [ax * (out + sill - 2.1) - az * side, y, az * (out + sill - 2.1) + ax * side];
+  for (const s of [-1, 1]) {
+    kit.add(limb([door(3.7, s * (wide + 0.9), -0.4), door(3, s * (wide + 0.45), 0.9), door(2.75, s * (wide + 0.15), tall - 1), door(2.6, s * 0.9, tall + 0.15), door(2.45, -s * 0.5, tall + 0.35)], [0.42, 0.5, 0.42, 0.4, 0.3], 12), BARK, { top: BARK_LIGHT, paint: bark });
+    kit.add(limb([door(2.7, s * (wide + 0.35), -0.4), door(2.35, s * (wide + 0.3), 1.9), door(2.3, s * (wide - 0.35), tall - 0.2), door(2.3, 0, tall + 0.35)], [0.6, 0.5, 0.45, 0.5], 12), BARK, { paint: bark });
+  }
+  // Bare wood from the bark to the walls of the tunnel
+  const inner = new THREE.BufferGeometry(), points = [], faces = [], ribs = 24, rows = 4;
+  for (let j = 0; j <= rows; j++) for (let i = 0; i <= ribs; i++) {
+    const t = j / rows, turn = Math.PI * (i / ribs), half = mix(wide + 0.4, wide - 0.25, Math.min(1, t * 2)), rough = 1 + 0.03 * Math.sin(i * 2.3 + j);
+    const up = Math.sin(turn);
+    points.push(...door(mix(3, 0.9, t), Math.cos(turn) * half * (up < 0.5 ? 1 : rough), i === 0 || i === ribs ? -1 : 1.2 + up * (tall - mix(1, 1.3, Math.min(1, t * 2))) * rough));
+    if (i && j) {
+      const k = j * (ribs + 1) + i;
+      faces.push(k, k - ribs - 2, k - 1, k, k - ribs - 1, k - ribs - 2);
+    }
+  }
+  inner.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+  inner.setIndex(faces);
+  inner.computeVertexNormals();
+  kit.add(inner, '#4a3424', { paint: (p, n, c) => c.multiplyScalar(0.75 + 0.35 * noise(p.x * 5, p.y * 0.7, p.z * 5)) });
+  for (const [out, side, y, s] of [[3.5, 2.8, 0.4, 0.8], [3.4, -2.85, 0.5, 1], [3.1, 2.4, 2.5, 0.6], [2.95, -1.9, 3.5, 0.7]]) {
+    const [x, , z] = door(out, side, 0);
+    kit.add(rod(0.07 * s, 0.1 * s, 0.6 * s, 8), '#eadfc8', { at: [x, y + 0.25 * s, z] }).add(new THREE.SphereGeometry(1, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), '#2fae8a', { at: [x, y + 0.5 * s, z], scale: [0.42 * s, 0.3 * s, 0.42 * s], top: '#b8ffe0', finish: 'crystal' });
   }
   // The front door at the foot of the tree, and windows all the way up
-  porthole(kit, [0, 1.15, -T * 1.03], 0, 1, { door: true, color: '#8a4632' });
-  kit.add(boulder(4, 1, 0.3), '#8a857b', { at: [0, 0, -T * 1.03 - 0.6], scale: [1.1, 0.16, 0.6], finish: 'stone' });
+  porthole(kit, [0, 1.15, -FOOT * 1.05], 0, 1, { door: true, color: '#8a4632' });
+  kit.add(boulder(4, 1, 0.3), '#8a857b', { at: [0, 0, -FOOT * 1.05 - 0.6], scale: [1.1, 0.16, 0.6], finish: 'stone' });
   for (const [a, y, r] of [[-1, 2.6, 0.36], [-2.2, 3, 0.34], [2.7, 2.4, 0.38], [0.8, 2.8, 0.36], [-1.3, 6.4, 0.42], [2.6, 6.7, 0.4], [-2.6, 6.3, 0.36], [-0.6, 10.2, 0.4], [-2.2, 10.4, 0.38], [2.2, 10.1, 0.4]]) {
-    porthole(kit, round(T * (y < 5 ? 0.98 : y < 9 ? 0.9 : 0.83), a, y), Math.PI * 1.5 - a, r);
+    porthole(kit, round(y < 5 ? FOOT * 0.98 : T * (y < 9 ? 0.9 : 0.83), a, y), Math.PI * 1.5 - a, r);
   }
   let base = 0;
   OAK_FORT.decks.forEach((deck, d) => {
@@ -350,19 +420,19 @@ function oakfort() {
     base = deck.up;
   });
   // Great branches and the crown
-  const crown = (x, y, z, w, h) => kit.add(boulder(rand() * 90, 2, 0.42), low, { at: [x, y, z], rot: [0, rand() * 6, 0], scale: [w, h, w], top: high, finish: 'stone' });
+  const leaves = (x, y, z, w, h) => crown(kit, rand, [x, y, z], [w, h], low, high, { count: 110, size: 0.45 });
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + rand() * 0.3, reach = 7.6 + rand() * 1.8, y = 11.4 + (i % 3) * 0.7;
     const end = round(reach, a, y + 2.9);
     kit.add(limb([[0, y, 0], round(reach * 0.45, a - 0.1, y + 1.1), round(reach * 0.78, a + 0.08, y + 1.9), end], [0.85, 0.6, 0.38, 0.12], 10), BARK, { top: BARK_LIGHT, paint: bark });
     const w = 3.6 + rand() * 0.8;
-    crown(end[0], end[1] + 0.8, end[2], w, w * 0.58);
+    leaves(end[0], end[1] + 0.8, end[2], w, w * 0.58);
     for (let k = 0; k < 9; k++) {
       const b = a + (rand() - 0.5) * 0.9, far = reach + (rand() - 0.3) * 3;
       kit.add(leaf, low, { at: round(far, b, end[1] - 0.6 + rand() * 0.5), rot: [0.4 * rand(), rand() * 6, 0], order: 'YXZ', scale: [0.9, 1.3 + rand() * 0.8, 0.9], finish: 'cloth', top: high });
     }
   }
-  for (const [x, y, z, w] of [[0.5, 17.6, 0, 5.6], [4, 16.6, 2.6, 4.2], [-3.8, 17, -2.4, 4.4], [-2.4, 19.6, 2, 3.8], [2, 20, -1.8, 3.6]]) crown(x, y, z, w, w * 0.64);
+  for (const [x, y, z, w] of [[0.5, 17.6, 0, 5.6], [4, 16.6, 2.6, 4.2], [-3.8, 17, -2.4, 4.4], [-2.4, 19.6, 2, 3.8], [2, 20, -1.8, 3.6]]) leaves(x, y, z, w, w * 0.64);
   // Lanterns on strings under the branches, and a flag on the upper floor
   for (let i = 0; i < 11; i++) {
     const a = i * 0.571 + 0.2, r = i % 2 ? 6.3 : 4.1, y = (i % 2 ? 7.2 : 11.2) + rand() * 0.4;

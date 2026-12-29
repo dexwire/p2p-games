@@ -4,7 +4,7 @@ import { rings, startButton, stick } from './buttons.js';
 
 const CONTROLS = [
   ['walk', stick('all'), 'Walk'],
-  ['jump', rings('jump'), 'Jump or roll'],
+  ['jump', rings('jump'), 'Jump, roll or hop'],
   ['attack', rings('attack'), 'Attack, talk'],
   ['special', rings('block'), 'Special move'],
   ['swap', rings('swap'), 'Change hero'],
@@ -12,8 +12,14 @@ const CONTROLS = [
 ];
 
 // Each page: a heading, and buttons as [icon, words, what it does]. back: what B does.
-const PAGES = {
-  title: { buttons: [['🗺️', 'Adventure', 'adventure'], ['🌈', 'Free play', 'start'], ['🎮', 'Controls', 'controls'], ['🚪', 'Quit', 'askQuit']] },
+export const PAGES = {
+  title: {
+    buttons: ({ begun, done }) => [...(begun ? [['▶️', 'Continue adventure', 'carryOn'], ['🗺️', 'New adventure', 'askNew']] : [['🗺️', 'Adventure', 'adventure']]), done ? ['🌈', 'Free play', 'start'] : ['🔒', 'Free play', 'locked'], ['🎮', 'Controls', 'controls'], ['🚪', 'Quit', 'askQuit']],
+    at: ({ begun, done }) => (done && !begun ? 1 : 0), // the first time, the adventure
+  },
+  new: { heading: 'Start the adventure over?', buttons: [['🗺️', 'Yes, start over', 'adventure'], ['💚', 'No, keep it', 'back']], at: 1, back: 'back' },
+  // Only after the adventure has been finished once
+  pick: { heading: 'All together, or as one hero?', buttons: ({ heroes }) => [['🌈', 'All together', 'together'], ...heroes.map(({ name, heart, won }, i) => [heart, `Only ${name}${won ? ' 🏆' : ''}`, `lead${i}`])], back: 'title' },
   pause: { buttons: [['▶️', 'Keep playing', 'resume'], ['👋', 'Leave the game', 'leave'], ['🏠', 'Menu', 'askMenu']], back: 'resume' },
   controls: { buttons: [['👍', 'Got it', 'back']], back: 'back' },
   quit: { heading: 'Are you sure?', buttons: [['🚪', 'Yes, quit', 'quit'], ['💚', 'No, stay', 'back']], at: 1, back: 'back' },
@@ -23,13 +29,14 @@ const PAGES = {
 };
 
 /**
- * element: gets the pages. act: what to do for 'adventure', 'start' (free play), 'go' (from a chapter card), 'resume', 'leave', 'menu' and 'quit', each called with
+ * element: gets the pages. state(): { begun, done: about the adventure, heroes: [{ name, heart, won }], trophies: HTML }.
+ * act: what to do for 'adventure', 'together', 'carryOn', 'lead' (with the number of a hero), 'start' (free play, only once the adventure is done), 'go' (from a chapter card), 'resume', 'leave', 'menu' and 'quit', each called with
  * the device that chose it (undefined for a mouse or finger).
  */
-export function createMenu(element, act, sound, { first: favourite = 0 } = {}) {
+export function createMenu(element, act, sound, state) {
   let page = null, home = 'title', at = 0;
   let owner = null; // in the pause menu: whose it is
-  let options = [];
+  let options = [], buttons = [];
   let wait = 0; // seconds until a page that comes up in the middle of the game listens to buttons
   const held = new Map(); // device -> what was pushed a moment ago: { lean, wait, back }
 
@@ -45,15 +52,18 @@ export function createMenu(element, act, sound, { first: favourite = 0 } = {}) {
     element.hidden = !name;
     document.body.dataset.menu = name ?? '';
     if (!name) return;
-    const { heading = card?.heading, buttons, calm, at: first = name === 'title' ? favourite : 0 } = PAGES[name];
+    const now = state(), { heading = card?.heading, calm } = PAGES[name], of = (value) => (typeof value === 'function' ? value(now) : value);
+    buttons = of(PAGES[name].buttons);
+    const first = of(PAGES[name].at) ?? 0;
     wait = calm ? 0.9 : 0;
     const parts = [];
     if (name === 'title') parts.push('<h1>Adventure Valley</h1>');
     if (name === 'pause') parts.push(`<h2><b style="background:${owner.color}">${owner.name}</b></h2>`);
     if (heading) parts.push(`<h2>${heading}</h2>`);
     if (card) parts.push(card.body);
+    if (name === 'title' && now.done) parts.push(now.trophies);
     if (name === 'controls') parts.push(`<div class="cards">${CONTROLS.map(([picture, button, words]) => `<figure><img src="./pictures/${picture}.webp" alt="" width="360" height="225"><figcaption>${button}<span>${words}</span></figcaption></figure>`).join('')}</div>`);
-    parts.push(`<nav>${buttons.map(([icon, words]) => `<button type="button" tabindex="-1"><i>${icon}</i> ${words}</button>`).join('')}</nav>`);
+    parts.push(`<nav>${buttons.map(([icon, words, what]) => `<button type="button" tabindex="-1"${what === 'locked' ? ' class="locked"' : ''}><i>${icon}</i> ${words}</button>`).join('')}</nav>`);
     element.innerHTML = parts.join('');
     element.className = `menu ${name}`;
     options = [...element.querySelectorAll('nav button')];
@@ -68,12 +78,22 @@ export function createMenu(element, act, sound, { first: favourite = 0 } = {}) {
   }
 
   function choose(what, device) {
+    if (what === 'locked') {
+      // Free play opens once the adventure has been finished.
+      sound('poor');
+      options[at].classList.remove('no');
+      void options[at].offsetWidth; // restarts the shake
+      options[at].classList.add('no');
+      return;
+    }
     sound(what === 'back' || what === 'resume' ? 'close' : 'open');
     if (what === 'controls') open('controls');
     else if (what === 'askQuit') open('quit');
     else if (what === 'askMenu') open('menu');
+    else if (what === 'askNew') open('new');
     else if (what === 'back') open(home);
     else if (what === 'title') open('title');
+    else if (what.startsWith('lead')) act.lead(device, Number(what.slice(4)));
     else act[what](device, owner);
   }
 
@@ -81,8 +101,6 @@ export function createMenu(element, act, sound, { first: favourite = 0 } = {}) {
     get page() { return page; },
     get owner() { return owner; },
     open,
-    /** Which button of the title is chosen at first. */
-    prefer(i) { favourite = i; },
     /** who: { device, name, color } of the player who pressed start. */
     pause(who, inputs) {
       owner = who;
@@ -107,7 +125,7 @@ export function createMenu(element, act, sound, { first: favourite = 0 } = {}) {
         const moves = push !== 0 && (was.lean === 0 || wait <= 0);
         held.set(device, { lean: push, wait: moves ? (was.lean === 0 ? 0.45 : 0.22) : wait, back: state.block });
         if (wait > 0 || (only && device !== only)) continue;
-        const { buttons, back } = PAGES[page];
+        const { back } = PAGES[page];
         if (moves && buttons.length > 1) {
           point((at + push + buttons.length) % buttons.length);
           sound('tick');

@@ -242,8 +242,10 @@ const RECIPES = {
     for (let k = 0; k < 2; k++) ring(out, [[110 + r() * 130, 0.8, 0.12 + r() * 0.08]], { at: k * (0.08 + r() * 0.08), bend: -0.55, attack: 0.02 });
     return out;
   }],
-  wind: [0.3, 1, (r) => loop(9, (out) => hiss(hiss(out, r, { length: 11, pitch: (t) => 340 + 120 * Math.sin(t * 0.7) + 70 * Math.sin(t * 1.9), narrow: 0.6, gain: (t) => 0.6 + 0.3 * Math.sin(t * 0.55 + 1) }), r, { length: 11, pitch: 2600, narrow: 0.6, gain: (t) => 0.13 + 0.09 * Math.sin(t * 0.8) }))],
-  coldwind: [0.34, 1, (r) => loop(11, (out) => hiss(hiss(out, r, { length: 13, pitch: (t) => 420 + 160 * Math.sin(t * 0.6) + 60 * Math.sin(t * 1.7), narrow: 3, gain: (t) => 0.55 + 0.35 * Math.sin(t * 0.6) }), r, { length: 13, pitch: (t) => 900 + 200 * Math.sin(t * 0.43), narrow: 5, gain: (t) => 0.2 + 0.18 * Math.sin(t * 0.43) }))],
+  // Low and round, and slow to swell: a breeze without any hiss
+  wind: [0.17, 1, (r) => loop(17, (out) => hiss(hiss(out, r, { length: 18.2, kind: 'low', pitch: (t) => 210 + 50 * Math.sin(t * 0.37) + 25 * Math.sin(t * 0.83), narrow: 0.7, gain: (t) => 0.7 + 0.2 * Math.sin(t * 0.31 + 1) }), r, { length: 18.2, kind: 'low', pitch: 420, narrow: 0.6, gain: (t) => 0.16 + 0.07 * Math.sin(t * 0.45) }))],
+  coldwind: [0.17, 1, (r) => loop(19, (out) => hiss(hiss(out, r, { length: 20.2, kind: 'low', pitch: (t) => 270 + 60 * Math.sin(t * 0.33) + 25 * Math.sin(t * 0.71), narrow: 1, gain: (t) => 0.65 + 0.2 * Math.sin(t * 0.33) }), r, { length: 20.2, pitch: (t) => 520 + 70 * Math.sin(t * 0.27), narrow: 1.6, gain: (t) => 0.1 + 0.06 * Math.sin(t * 0.27) }))],
+  waterfall: [0.3, 1, (r) => loop(7, (out) => grains(hiss(hiss(out, r, { length: 8.2, kind: 'low', pitch: (t) => 520 + 60 * Math.sin(t * 1.7), narrow: 0.6, gain: (t) => 0.7 + 0.08 * Math.sin(t * 2.9) }), r, { length: 8.2, pitch: 1500, narrow: 0.5, gain: (t) => 0.26 + 0.05 * Math.sin(t * 3.7) }), r, { count: 90, length: 8, pitch: [600, 1900], ring: 0.012, gain: 0.12 }))],
   rumble: [0.42, 1, (r) => loop(8, (out) => hiss(out, r, { length: 10, kind: 'low', pitch: (t) => 105 + 25 * Math.sin(t * 1.1), narrow: 0.9, gain: (t) => 0.8 + 0.2 * Math.sin(t * 2.3) }))],
   fire: [0.34, 1, (r) => loop(6, (out) => grains(hiss(out, r, { length: 7.2, pitch: 420, narrow: 0.5, gain: (t) => 0.22 + 0.06 * Math.sin(t * 5) }), r, { count: 60, length: 7.1, pitch: [900, 3400], ring: 0.007, gain: 0.7 }))],
 
@@ -260,7 +262,7 @@ export const MUSIC_PITCH = { string: 12, low: -12, bell: 24 };
 /** Makes all versions of one sound, evenly loud: the highest peak is the loudness in the recipe. */
 export function makeSound(name) {
   const [loud, versions, recipe] = RECIPES[name];
-  const looped = ['wind', 'coldwind', 'rumble', 'fire'].includes(name);
+  const looped = ['wind', 'coldwind', 'waterfall', 'rumble', 'fire'].includes(name);
   return Array.from({ length: versions }, (_, i) => {
     const samples = recipe(random(i * 97 + name.length * 13 + 5));
     let peak = 0;

@@ -1,0 +1,53 @@
+<!doctype html>
+<!-- For looking at models and places without playing. Serve the repository, open /tools/studio.html, and call look() and line() in the console. -->
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#222}canvas{display:block;width:100vw;height:100vh}</style></head><body><canvas id="game"></canvas>
+<script type="module">
+import * as THREE from '../vendor/three.module.js';
+import { createLand, PLACES } from '../src/land.js';
+import { createWorld, createFighter } from '../src/sim.js';
+import { createStage, createRenderer, createPainter, createFighterView } from '../src/scene.js';
+import { createPost } from '../src/post.js';
+const t0 = performance.now(), land = createLand(), renderer = createRenderer(document.querySelector('#game'));
+const { scene, environment } = createStage(renderer, land);
+const painter = createPainter(renderer, scene), post = createPost(renderer), world = createWorld(land);
+const views = world.fighters.map((f, i) => createFighterView(f, i, scene, land));
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight, false);
+post.resize(renderer.domElement.width, renderer.domElement.height, renderer.getPixelRatio());
+let shown = [];
+const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 400);
+camera.layers.enableAll();
+window.land = land; window.PLACES = PLACES; window.world = world; window.info = renderer.info; window.THREE = THREE;
+/** Draws what a camera at `from` sees of `to`, both [x, y, z]. y counts from the ground, or from the floor of the cave if under. */
+window.look = (from, to, { under = false, fov = 50, time = 3, abs = false } = {}) => {
+  const up = ([x, y, z]) => [x, abs ? y : y + land.height(x, z, under), z];
+  const a = up(from), b = up(to);
+  camera.fov = fov; camera.updateProjectionMatrix();
+  camera.position.set(...a); camera.lookAt(...b);
+  const focus = { x: b[0], y: b[1] - 1, z: b[2] };
+  renderer.info.autoReset = false; renderer.info.reset();
+  for (let i = 0; i < 2; i++) {
+    environment.update(time, world.balloon);
+    [...views, ...shown].forEach((v) => { v.update(0.05, time, 0); v.cull(camera, focus); });
+    environment.prepare(camera, focus, 100, innerHeight * devicePixelRatio / 700);
+    painter.begin(); post.view(0, 0, innerWidth, innerHeight); painter.draw(camera); post.show();
+  }
+  return { calls: renderer.info.render.calls / 2, triangles: renderer.info.render.triangles / 2 };
+};
+/** Puts characters in a row. list: 0 to 3 for heroes, { rock: biome, boss } or { folk: number }. */
+window.line = (list, [x, z], { gap = 1.8, yaw = 0, under = false } = {}) => {
+  shown.forEach((v) => v.remove());
+  shown = list.map((what, i) => {
+    const at = { x: x + (i - (list.length - 1) / 2) * gap * Math.cos(yaw), z: z - (i - (list.length - 1) / 2) * gap * Math.sin(yaw), yaw, under };
+    at.y = land.height(at.x, at.z, under);
+    const f = typeof what === 'number' ? createFighter('player', at, what) : what.rock ? createFighter('rock', { ...at, biome: what.rock, boss: what.boss }) : createFighter('villager', at, what.folk);
+    if (typeof what === 'number') f.player = what;
+    Object.assign(f, what.set);
+    const v = createFighterView(f, what.i ?? i, scene, land);
+    v.wear?.(what.wear ?? {});
+    for (let k = 0; k < 30; k++) v.update(0.05, k * 0.05, 0);
+    return v;
+  });
+};
+document.title = `ready in ${Math.round(performance.now() - t0)} ms`;
+</script></body></html>

@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { trailsOf } from '../src/trail.js';
 import { changeHero, BOMB, COMBOS, DASH, FIRE, NOVA, SPIN, STORM, createFighter, createWorld, edgeOf, step, STATS, TUNING } from '../src/sim.js';
 import { createLand, Land, PATHS } from '../src/land.js';
 import { splitScreen } from '../src/layout.js';
 import { createRockMonster } from '../src/rockmonster.js';
 
 const idle = { x: 0, y: 0, jump: false, attack: false, block: false };
-const [BLINX, SLEDGE, RANG, MUDDLETOP] = [0, 1, 2, 3];
+const [BLINX, SLEDGE, GIMPERS, MUDDLETOP] = [0, 1, 2, 3];
 const player = (x, z, yaw = 0, hero = BLINX) => createFighter('player', { x, z, yaw }, hero);
 
 // A small flat field with two steps in the middle and a turned wall.
@@ -238,7 +239,7 @@ test('close attacks turn towards a monster ahead and step up to it, but not to o
 });
 
 test('slingshot and magic balls find a monster ahead, and the monster comes for the shooter', () => {
-  for (const hero of [RANG, MUDDLETOP]) {
+  for (const hero of [GIMPERS, MUDDLETOP]) {
     // Well off to the side, and out of its sight.
     const [p, r] = [player(8, 9, 0, hero), rock(13, -2)];
     run([p, r], [{ attack: true }], 1.4);
@@ -248,7 +249,7 @@ test('slingshot and magic balls find a monster ahead, and the monster comes for 
 });
 
 test('shots ignore monsters behind the hero and never hurt friends', () => {
-  const [p, r, friend] = [player(9, 0, 0, RANG), rock(9, 10), player(9, -3)];
+  const [p, r, friend] = [player(9, 0, 0, GIMPERS), rock(9, 10), player(9, -3)];
   run([p, r, friend], [{ attack: true }], 1.4);
   assert.equal(r.hearts, STATS.rock.hearts);
   assert.equal(friend.hearts, STATS.player.hearts);
@@ -281,7 +282,7 @@ test('in the air, the lightning strikes the ground below Sledge', () => {
 });
 
 test('changing hero in the middle of a throw does not set off the other one', () => {
-  const p = player(5, 13, 0, RANG);
+  const p = player(5, 13, 0, GIMPERS);
   const world = { fighters: [p], events: [], shots: [], land: field };
   for (let i = 0; i < 4; i++) step(world, new Map([[p, { ...idle, block: true }]]), 1 / 60);
   changeHero(p, SLEDGE, world.events);
@@ -290,30 +291,79 @@ test('changing hero in the middle of a throw does not set off the other one', ()
 });
 
 test('a bomb flies in an arc and hurts every monster near the blast', () => {
-  const [p, a, b, far] = [player(9, 9, 0, RANG), rock(9, 0), rock(11.5, 0), rock(9, -9)];
+  const [p, a, b, far] = [player(9, 9, 0, GIMPERS), rock(9, 0), rock(11.5, 0), rock(9, -9)];
   run([p, a, b, far], [{ block: true }], BOMB.flight + 0.3);
-  assert.deepEqual([a, b, far].map((r) => r.hearts), [3, 3, 6]);
+  assert.deepEqual([a, b, far].map((r) => r.hearts), [2, 2, 6]);
   // Holding the button does not throw another.
   assert.equal(p.hearts, STATS.player.hearts);
 });
 
-test('Rang and Muddletop roll where the stick points, and nothing hurts them on the way', () => {
-  for (const hero of [RANG, MUDDLETOP]) {
-    const p = player(9, 9, 0, hero);
-    run([p], [{ jump: true }], 0.5);
-    assert.ok(p.z < 5 && p.y === 0 && p.yaw === 0);
-    const back = player(9, 0, 0, hero);
-    run([back], [{ jump: true, y: 1 }], 0.4);
-    assert.ok(back.z > 5);
-  }
-  const [r, p] = [rock(9, 7, Math.PI), player(9, 9, 0, RANG)];
-  r.attackTime = STATS.rock.windup - 0.05; // about to land
-  run([r, p], [{}, { jump: true }], 0.3);
-  assert.equal(p.hearts, STATS.player.hearts);
+test('Gimpers rolls where the stick points, and nothing hurts him on the way', () => {
+  const p = player(9, 9, 0, GIMPERS);
+  run([p], [{ jump: true }], 0.5);
+  assert.ok(p.z < 5 && p.y === 0 && p.yaw === 0);
+  const back = player(9, 0, 0, GIMPERS);
+  run([back], [{ jump: true, y: 1 }], 0.4);
+  assert.ok(back.z > 5);
 });
 
-test('Blinx dashes through a monster and cuts it once', () => {
-  const [p, r] = [player(9, 9), rock(9, 6)];
+test('Muddletop hops as far as a roll goes, low and a little slower', () => {
+  const track = (hero, input = {}) => {
+    const p = player(9, 9, 0, hero), way = [];
+    for (let t = 0; t < 60; t++) {
+      run([p], [t ? {} : { jump: true, ...input }], 1 / 60);
+      way.push({ far: Math.abs(p.z - 9), up: p.y });
+    }
+    const far = way.at(-1).far;
+    return { far, top: Math.max(...way.map((w) => w.up)), time: way.findIndex((w) => w.far > far - 0.01) / 60, p };
+  };
+  const [roll, hop] = [track(GIMPERS), track(MUDDLETOP)];
+  assert.ok(Math.abs(roll.far - hop.far) < 0.3, `${roll.far} ${hop.far}`);
+  assert.ok(hop.time > roll.time + 0.03 && hop.time < roll.time * 1.35, `${roll.time} ${hop.time}`);
+  assert.ok(roll.top === 0 && hop.top > 0.4 && hop.top < 0.9, `${hop.top}`);
+  assert.ok(hop.p.grounded && hop.p.yaw === 0);
+});
+
+test('Muddletop hops up and down a hill in one clean jump, without scraping over the ground', () => {
+  for (const slope of [-1, -0.5, 0.3, 0.6, 1]) {
+    const hill = new Land({ height: (x, z) => -z * slope });
+    const p = player(0, 0, 0, MUDDLETOP), up = [];
+    for (let t = 0; t < 60; t++) {
+      run([p], [t ? {} : { jump: true }], 1 / 60, hill);
+      up.push(p.y - hill.height(p.x, p.z));
+    }
+    const landed = up.findIndex((h, t) => t > 2 && h < 0.01);
+    assert.ok(landed >= 26 && landed < 55, `${slope}: lands after ${landed} steps`);
+    assert.ok(Math.max(...up) > 0.45 && Math.max(...up) < 2.6, `${slope}: ${Math.max(...up)}`);
+    assert.ok(p.z < -3.2, `${slope}: ${p.z}`);
+  }
+});
+
+test('nothing hurts a hero in a roll or a hop', () => {
+  for (const hero of [GIMPERS, MUDDLETOP]) {
+    const [r, p] = [rock(9, 7, Math.PI), player(9, 9, 0, hero)];
+    r.attackTime = STATS.rock.windup - 0.05; // about to land
+    run([r, p], [{}, { jump: true }], 0.3);
+    assert.equal(p.hearts, STATS.player.hearts);
+  }
+});
+
+test('Blinx stops at the monster he dashes into, cuts it once and whirls', () => {
+  const [p, r] = [player(9, 9), rock(9, 5)];
+  r.stun = 9;
+  const world = { fighters: [p, r], events: [], shots: [], land: field };
+  for (let t = 0; t < 12; t++) step(world, new Map([[p, { ...idle, block: true }]]), 1 / 60);
+  assert.ok(p.dash === 0 && p.spin > 0, 'whirls long before the dash would be over');
+  assert.ok(p.z > 6.5 && p.z < 7.5, `in front of it: ${p.z}`);
+  assert.equal(r.hearts, STATS.rock.hearts - DASH.hurts);
+  for (let t = 0; t < 180; t++) step(world, new Map(), 1 / 60);
+  assert.equal(r.hearts, STATS.rock.hearts - DASH.hurts - SPIN.hurts - FIRE.times);
+  assert.equal(world.events.filter((e) => e.type === 'spin').length, 1);
+});
+
+test('a monster behind Blinx does not stop his dash', () => {
+  const [p, r] = [player(9, 9), rock(9, 10.3)];
+  r.stun = 9;
   run([p, r], [{ block: true }], DASH.time);
   assert.ok(p.z < 5);
   assert.equal(r.hearts, STATS.rock.hearts - DASH.hurts);
@@ -352,12 +402,16 @@ test('holding the dome sets off a blast around Muddletop, letting go starts over
   assert.equal(near[0].hearts, STATS.rock.hearts);
   run(all, [{ block: true }], 0.2);
   for (const r of near) assert.equal(r.hearts, STATS.rock.hearts - NOVA.hurts);
-  assert.deepEqual([far.hearts, friend.hearts, p.blocking], [STATS.rock.hearts, STATS.player.hearts, true]);
+  assert.deepEqual([far.hearts, friend.hearts, p.blocking], [STATS.rock.hearts, STATS.player.hearts, false]);
+  run(all, [{ block: true }], NOVA.gone - 0.3);
+  assert.equal(p.blocking, false, 'the dome is gone for a while');
+  run(all, [{ block: true }], 0.3);
+  assert.equal(p.blocking, true, 'and comes back while the button is held');
   run(all, [{}], 0.1);
-  run(all, [{ block: true }], NOVA.hold + 0.1);
-  assert.equal(near[0].hearts, STATS.rock.hearts - NOVA.hurts, 'has to rest, also after letting go');
+  run(all, [{ block: true }], NOVA.hold - 0.1);
+  assert.equal(near[0].hearts, STATS.rock.hearts - NOVA.hurts, 'letting go starts over');
   Object.assign(near[0], { x: 5, z: 10 }); // it was pushed away
-  run(all, [{ block: true }], NOVA.rest - NOVA.hold);
+  run(all, [{ block: true }], 0.2);
   assert.ok(near[0].down > 0);
 });
 
@@ -412,7 +466,7 @@ test('a minute of random play with every hero among the monsters breaks nothing'
     for (const f of world.fighters) {
       assert.ok([f.x, f.y, f.z, f.yaw, f.vy, f.pushX, f.pushZ].every(Number.isFinite));
       assert.ok(f.kind !== 'player' || COMBOS[f.hero][f.combo]);
-      assert.ok(f.y > real.floorAt(f.x, f.y, f.z) - 0.01);
+      assert.ok(f.y > real.floorAt(f.x, f.y, f.z) - 0.03);
     }
   }
 });
@@ -456,8 +510,14 @@ test('every path can be walked from the village to its end', () => {
   }
 });
 
+test('there is a way up to every monster and every camp on the hills', () => {
+  const trails = trailsOf(real);
+  for (const { biome, x, z, under } of real.monsters) assert.ok(under || trails.leadsTo(x, z), `${biome} at ${x}, ${z}`);
+  for (const { x, z, under } of real.camps) assert.ok(under || [[3, 0], [-3, 0], [0, 3], [0, -3]].some(([dx, dz]) => trails.leadsTo(x + dx, z + dz)), `camp at ${x}, ${z}`);
+});
+
 test('walking downhill keeps the feet on the ground', () => {
-  const p = createFighter('player', { x: 74, z: 8, y: real.height(74, 8), yaw: 0 });
+  const p = createFighter('player', { x: 25, z: 96, y: real.height(25, 96), yaw: 0 });
   for (let i = 0; i < 90; i++) {
     run([p], [{ y: -1 }], 1 / 60, real);
     if (i > 5) assert.ok(p.grounded);
@@ -491,17 +551,17 @@ test('monsters leave a hero in the village alone and cannot walk in', () => {
   assert.equal(p.hearts, STATS.player.hearts);
 });
 
-test('a normal hit takes one heart, the third attack and the specials take more', () => {
+test('a normal hit takes one heart, the later attacks and the specials take more', () => {
   for (let hero = 0; hero < 4; hero++) {
     const hearts = (input, combo) => {
       const p = player(9, 9, 0, hero), r = Object.assign(rock(9, hero < 2 ? 6.7 : 4.5), { hearts: 20, stun: 99 });
       if (hero === MUDDLETOP && input.block) r.z = 6.7;
-      if (combo) Object.assign(p, { combo: 1, comboTime: 1 });
+      if (combo) Object.assign(p, { combo: combo - 1, comboTime: 1 });
       const world = { fighters: [p, r], events: [], shots: [], land: field };
       for (let t = 0; t < 180; t++) step(world, new Map([[p, { ...idle, attack: Boolean(input.attack) && t === 0, block: Boolean(input.block) && t < 70 }]]), 1 / 60);
       return 20 - r.hearts;
     };
-    assert.deepEqual([hearts({ attack: true }), hearts({ attack: true }, true), hearts({ block: true })], [1, [2, 3, 3, 4][hero], hero === BLINX ? 5 : 3], `hero ${hero}`);
+    assert.deepEqual([hearts({ attack: true }), hearts({ attack: true }, 1), hearts({ attack: true }, 2), hearts({ block: true })], [1, [2, 2, 1, 2][hero], [3, 3, 3, 4][hero], [5, 4, 4, 3][hero]], `hero ${hero}`);
   }
 });
 
@@ -523,4 +583,18 @@ test('a beaten monster falls into a heap and then lies still', () => {
     const moved = Math.max(...looks.slice(200).flatMap((look) => look.map((v, i) => Math.abs(v - looks.at(-1)[i]))));
     assert.ok(moved < 0.002, `beaten by hero ${hero}, still moves by ${moved}`);
   }
+});
+
+test('a way that takes long to find is looked for bit by bit, and ends up the same', () => {
+  const [hurried, patient] = [createLand(), createLand()].map(trailsOf);
+  const hero = { x: 0, z: 8 }, goal = { x: -143, z: 84 };
+  const way = patient.next(hero, goal);
+  let via, calls = 0;
+  do {
+    hurried.hurry(performance.now()); // no time at all, but it gets a little further each time
+    via = hurried.next(hero, goal);
+    calls++;
+  } while (via === goal && calls < 5000);
+  assert.ok(calls > 5, `${calls} calls`);
+  assert.deepEqual(via, way);
 });

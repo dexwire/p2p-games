@@ -1,25 +1,52 @@
 // Builds models out of simple shapes. A Kit collects coloured pieces and merges them,
 // so a character made of a hundred shapes still costs only a few draw calls per moving part.
 import * as THREE from '../vendor/three.module.js';
-import { fade, hash, mix, noise } from './noise.js';
+import { fade, hash, mix, noise, random } from './noise.js';
+import { flat } from './post.js';
+import { surfaced, surfaceOf, weather } from './surface.js';
 
 const std = (options) => new THREE.MeshStandardMaterial({ vertexColors: true, ...options });
 export const FINISH = {
-  matte: std({ roughness: 0.82 }),
-  cloth: std({ roughness: 0.95, side: THREE.DoubleSide }),
-  metal: std({ roughness: 0.34, metalness: 0.85 }),
-  gloss: std({ roughness: 0.12 }),
-  stone: std({ roughness: 0.93, flatShading: true }),
-  ice: std({ roughness: 0.18, flatShading: true, emissive: '#1f5f8a', emissiveIntensity: 0.25 }),
-  glow: new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
-  crystal: std({ roughness: 0.12, flatShading: true }),
+  matte: surfaced(std({ roughness: 0.82 })),
+  cloth: surfaced(std({ roughness: 0.95, side: THREE.DoubleSide })),
+  metal: surfaced(std({ roughness: 0.34, metalness: 0.85 })),
+  gloss: surfaced(std({ roughness: 0.14 })),
+  stone: surfaced(std({ roughness: 0.93 })),
+  ice: surfaced(std({ roughness: 0.42, flatShading: true, emissive: '#1f5f8a', emissiveIntensity: 0.25 })),
+  leafy: surfaced(std({ roughness: 0.75, side: THREE.DoubleSide }), { cut: true }), // cards with leaves on them, cut out
+  glow: flat(new THREE.MeshBasicMaterial({ vertexColors: true }), 1.5),
 };
 // Crystals shine in their own colour, brightest at the edges.
-FINISH.crystal.onBeforeCompile = (shader) => {
+const crystal = std({ roughness: 0.12, flatShading: true });
+crystal.onBeforeCompile = (shader) => {
   shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-    totalEmissiveRadiance += diffuseColor.rgb * (0.32 + 0.75 * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0));`);
+    totalEmissiveRadiance += diffuseColor.rgb * (0.4 + 1.3 * pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 2.0));`);
 };
-FINISH.crystal.customProgramCacheKey = () => 'crystal';
+crystal.customProgramCacheKey = () => 'crystal';
+FINISH.crystal = surfaced(crystal);
+
+const ONE_EACH = new Set(['vane', 'sprig', 'needles']); // pictures of a single feather or twig, one on each card
+const hsl = {};
+/** What something is most likely made of, going by its finish, colour and size. Whoever adds a shape can say so instead. */
+function likely(finish, color, shape, [sx, sy, sz]) {
+  const { h, s, l } = color.getHSL(hsl, THREE.SRGBColorSpace);
+  const brown = h > 0.03 && h < 0.13, green = h > 0.16 && h < 0.46 && s > 0.15;
+  if (finish === 'metal') return brown && s > 0.4 ? 'engraved' : l < 0.45 ? 'iron' : 'steel';
+  if (finish === 'cloth') return green ? 'leaf' : 'cloth';
+  if (finish === 'leather' || finish === 'ice') return finish === 'ice' ? 'frost' : 'leather';
+  if (finish === 'hair') return 'fur';
+  if (finish === 'crystal') return 'frost';
+  if (finish === 'stone') {
+    if (shape === 'ConeGeometry' && s > 0.2) return 'shingle';
+    const long = [sx, sy, sz].filter((v) => v > 1.3).length;
+    return long > 1 && shape === 'BoxGeometry' ? 'ashlar' : 'rock';
+  }
+  if (finish === 'matte') {
+    if (green) return 'leaf';
+    if (brown && s > 0.16 && l < 0.62) return 'wood';
+  }
+  return 'plain';
+}
 
 /** Makes a ball fade out towards its edge, so it has no outline: smoke, dust, flashes. Needs a Lambert material. */
 export function softEdge(material) {
@@ -91,18 +118,21 @@ export function limb(points, radii, sides = 12) {
  * is 1 wide, and faces -Z. curl bends the tip forward. Needs the cloth finish, as it has no back.
  */
 export function plume(curl = 0.12) {
-  const rows = [[0, 0.3], [0.2, 0.43], [0.45, 0.5], [0.72, 0.38], [0.9, 0.17], [1, 0]];
+  const rows = [[0, 0.16], [0.12, 0.36], [0.34, 0.48], [0.58, 0.49], [0.78, 0.38], [0.92, 0.2], [1, 0.02]];
   const positions = [];
+  const uv = [];
   const index = [];
   rows.forEach(([t, w], i) => {
     const z = -curl * t * t;
     positions.push(-w, -t, z + 0.06, 0, -t, z - 0.1 * (1 - t), w, -t, z + 0.06);
+    uv.push(0.5 - w, t, 0.5, t, 0.5 + w, t);
     if (i === 0) return;
     const a = (i - 1) * 3, b = i * 3;
     for (const k of [0, 1]) index.push(a + k, a + k + 1, b + k, a + k + 1, b + k + 1, b + k);
   });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -115,17 +145,82 @@ export function pointing(x, y, z) {
   return [e.x, e.y, e.z];
 }
 
-/** A lumpy boulder. Flat faces come from the stone finish. */
+/** Joins the points of a shape that lie in the same place, so that light runs smoothly over it. */
+export function welded(g) {
+  const from = g.attributes.position, seen = new Map(), at = [], index = [];
+  const old = g.index?.array ?? Array.from({ length: from.count }, (_, i) => i);
+  for (const i of old) {
+    const p = [from.getX(i), from.getY(i), from.getZ(i)], key = p.map((v) => Math.round(v * 1e4)).join();
+    if (!seen.has(key)) { seen.set(key, at.length / 3); at.push(...p); }
+    index.push(seen.get(key));
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+  out.setIndex(index);
+  return out;
+}
+
+const spheres = new Map();
+/** A boulder: a lump with a few broad faces broken off it, and worn edges between them. */
 export function boulder(seed, detail = 2, lumpiness = 0.35) {
-  const g = new THREE.IcosahedronGeometry(1, detail);
+  const fine = detail + 2;
+  if (!spheres.has(fine)) spheres.set(fine, welded(new THREE.IcosahedronGeometry(1, fine)));
+  const g = spheres.get(fine).clone();
   const p = g.attributes.position;
-  const v = new THREE.Vector3();
+  const v = new THREE.Vector3(), rand = random(Math.floor(seed * 1000) + 17);
+  const cuts = Array.from({ length: 13 }, (_, i) => {
+    const y = 1 - (2 * (i + 0.5)) / 13, r = Math.sqrt(1 - y * y), a = i * 2.39996 + rand() * 0.9;
+    return [new THREE.Vector3(Math.cos(a) * r, y + (rand() - 0.5) * 0.4, Math.sin(a) * r).normalize(), 1 - lumpiness * (0.1 + rand() * 0.55)];
+  });
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const n = noise(v.x * 1.6 + seed * 7.3 + 50, v.y * 1.6 + 50, v.z * 1.6 + 50);
-    v.multiplyScalar(1 - lumpiness / 2 + n * lumpiness);
+    let out = 1.06;
+    for (const [n, far] of cuts) {
+      const d = n.dot(v);
+      if (d < 0.2) continue;
+      const to = far / d, k = 0.07, h = Math.max(k - Math.abs(out - to), 0) / k; // the edges are worn round
+      out = Math.min(out, to) - h * h * k * 0.25;
+    }
+    const n = noise(v.x * 1.6 + seed * 7.3 + 50, v.y * 1.6 + 50, v.z * 1.6 + 50), m = noise(v.x * 5 + seed * 3.1 + 80, v.y * 5 + 80, v.z * 5 + 80);
+    v.multiplyScalar(out * (1 - lumpiness * 0.18 + n * lumpiness * 0.4 + (m - 0.5) * 0.045));
     p.setXYZ(i, v.x, v.y, v.z);
   }
+  g.computeVertexNormals();
+  return g;
+}
+
+/** Leaves on crossed cards, scattered over a ball of radius 1. They are lit like the ball itself. Needs the finish leafy. */
+export function foliage(seed, count = 60, size = 0.5) {
+  const rand = random(Math.floor(seed * 1000) + 5), positions = [], normals = [], uv = [], index = [];
+  const n = new THREE.Vector3(), t = new THREE.Vector3(), b = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (1.86 * (i + 0.5)) / count, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996 + rand() * 0.5;
+    n.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    // Cards lean every way, so that some stand out from the edge
+    t.set(rand() - 0.5, rand() - 0.5, rand() - 0.5).cross(n).normalize();
+    b.crossVectors(n, t).lerp(n, 0.25 + rand() * 0.55).normalize();
+    const s = size * (0.75 + rand() * 0.5), start = positions.length / 3, out = 0.86 + rand() * 0.16;
+    for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      p.copy(n).multiplyScalar(out).addScaledVector(t, u * s * 0.5).addScaledVector(b, v * s * 0.5);
+      positions.push(p.x, p.y, p.z);
+      p.lerp(n, 0.5).normalize();
+      normals.push(p.x, p.y, p.z);
+      uv.push((u + 1) / 2 + i, (v + 1) / 2);
+    }
+    index.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+
+/** One card with a twig on it, standing on the origin, 1 wide and 1 high, facing -Z, its tip bent forward. */
+export function card(bend = 0.2) {
+  const g = new THREE.PlaneGeometry(1, 1, 2, 3).translate(0, -0.5, 0), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) p.setZ(i, -bend * p.getY(i) ** 2 + 0.12 * (0.25 - p.getX(i) ** 2) * 4 * -1);
   g.computeVertexNormals();
   return g;
 }
@@ -151,38 +246,58 @@ export class Kit {
   /**
    * color: base colour. top: colour to blend towards at the top of the shape.
    * paint(position, normal, color): changes the colour per point, after placement.
+   * skin: what it is made of, see surface.js. Otherwise that is guessed.
    * mirror: also add a copy on the other side.
    */
-  add(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], order = 'XYZ', scale = 1, top, paint, finish = 'matte', mirror = false } = {}) {
+  add(geometry, color, { at = [0, 0, 0], rot = [0, 0, 0], order = 'XYZ', scale = 1, top, paint, finish = 'matte', skin, mirror = false } = {}) {
     const s = Array.isArray(scale) ? scale : [scale, scale, scale];
     const matrix = new THREE.Matrix4().compose(
       new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot, order)), new THREE.Vector3(...s));
-    this.#append(geometry, color, matrix, top, paint, finish);
-    if (mirror) this.#append(geometry, color, matrix.clone().premultiply(new THREE.Matrix4().makeScale(-1, 1, 1)), top, paint, finish);
+    this.#append(geometry, color, matrix, top, paint, finish, skin, s);
+    if (mirror) this.#append(geometry, color, matrix.clone().premultiply(new THREE.Matrix4().makeScale(-1, 1, 1)), top, paint, finish, skin, s);
     return this;
   }
 
-  #append(geometry, color, matrix, top, paint, finish) {
-    if (!this.parts.has(finish)) this.parts.set(finish, { positions: [], normals: [], colors: [], index: [] });
+  #append(geometry, color, matrix, top, paint, finish, skin, scale) {
+    if (!this.parts.has(finish)) this.parts.set(finish, { positions: [], normals: [], colors: [], lays: [], faces: [], surfs: [], index: [] });
     const out = this.parts.get(finish);
     const start = out.positions.length / 3;
-    const { position, normal } = geometry.attributes;
+    const round = /^(Cylinder|Cone|Lathe)Geometry$/.test(geometry.type), sides = geometry.parameters?.radialSegments ?? 99;
+    // Columns with few sides have edges
+    if (finish === 'stone' && round && sides < 9) { geometry = geometry.toNonIndexed(); geometry.computeVertexNormals(); }
+    const { position, normal, uv } = geometry.attributes;
     const normalMatrix = new THREE.Matrix3().getNormalMatrix(matrix);
     const low = new THREE.Color(color);
     const high = top && new THREE.Color(top);
+    const made = skin ?? likely(finish, low, geometry.type, scale), surf = surfaceOf(made), card = ONE_EACH.has(made) && uv;
     geometry.computeBoundingBox();
     const { min, max } = geometry.boundingBox;
     const p = new THREE.Vector3(), n = new THREE.Vector3(), c = new THREE.Color();
+    // The pattern lies on the piece and turns with it. Each piece gets another part of it.
+    const shift = [0, 1, 2].map((i) => Math.abs((matrix.elements[12 + i] * 7.13 + start * 0.37) % 5)), wide = round ? Math.max(max.x * scale[0], max.z * scale[2]) * Math.PI * 2 : 0;
     for (let i = 0; i < position.count; i++) {
       p.fromBufferAttribute(position, i);
+      const lx = p.x * scale[0], ly = p.y * scale[1], lz = p.z * scale[2];
       c.copy(low);
       if (high) c.lerp(high, (p.y - min.y) / (max.y - min.y || 1));
       p.applyMatrix4(matrix);
-      n.fromBufferAttribute(normal, i).applyMatrix3(normalMatrix).normalize();
+      n.fromBufferAttribute(normal, i);
+      if (card) {
+        out.lays.push(uv.getX(i), uv.getY(i), 0);
+        out.faces.push(0, 0, 1);
+      } else if (round && Math.abs(n.y) < 0.95) { // wrapped around it
+        out.lays.push(uv.getX(i) * wide + shift[0], ly + shift[1], 0);
+        out.faces.push(0, 0, 1);
+      } else {
+        out.lays.push(lx + shift[0], ly + shift[1], lz + shift[2]);
+        out.faces.push(n.x, n.y, n.z);
+      }
+      n.applyMatrix3(normalMatrix).normalize();
       paint?.(p, n, c);
       out.positions.push(p.x, p.y, p.z);
       out.normals.push(n.x, n.y, n.z);
       out.colors.push(c.r, c.g, c.b);
+      out.surfs.push(surf);
     }
     const flip = matrix.determinant() < 0;
     const count = geometry.index ? geometry.index.count : position.count;
@@ -197,7 +312,7 @@ export class Kit {
     const matrix = new THREE.Matrix4().compose(new THREE.Vector3(...at), new THREE.Quaternion().setFromEuler(new THREE.Euler(...rot)), new THREE.Vector3().setScalar(scale));
     const p = new THREE.Vector3();
     for (const [finish, data] of kit.parts) {
-      if (!this.parts.has(finish)) this.parts.set(finish, { positions: [], normals: [], colors: [], index: [] });
+      if (!this.parts.has(finish)) this.parts.set(finish, { positions: [], normals: [], colors: [], lays: [], faces: [], surfs: [], index: [] });
       const out = this.parts.get(finish);
       const start = out.positions.length / 3;
       for (let i = 0; i < data.positions.length; i += 3) {
@@ -206,33 +321,59 @@ export class Kit {
         p.fromArray(data.normals, i).transformDirection(matrix);
         out.normals.push(p.x, p.y, p.z);
         out.colors.push(data.colors[i], data.colors[i + 1], data.colors[i + 2]);
+        out.lays.push(data.lays[i] * scale, data.lays[i + 1] * scale, data.lays[i + 2] * scale);
+        out.faces.push(data.faces[i], data.faces[i + 1], data.faces[i + 2]);
       }
+      for (const s of data.surfs) out.surfs.push(s);
       for (const i of data.index) out.index.push(start + i);
     }
     return this;
   }
 
-  /** The merged shapes, by finish. */
-  geometries() {
-    return new Map([...this.parts].map(([finish, data]) => {
-      const g = new THREE.BufferGeometry();
+  /** The merged shapes, by finish. worn: works out where they are in corners, which takes a moment. */
+  geometries(worn = false) {
+    const made = new Map([...this.parts].map(([finish, data]) => {
+      const g = new THREE.BufferGeometry(), count = data.surfs.length;
       g.setAttribute('position', new THREE.Float32BufferAttribute(data.positions, 3));
       g.setAttribute('normal', new THREE.Float32BufferAttribute(data.normals, 3));
       g.setAttribute('color', new THREE.Float32BufferAttribute(data.colors, 3));
+      if (finish !== 'glow') {
+        g.setAttribute('lay', new THREE.Float32BufferAttribute(data.lays, 3));
+        g.setAttribute('layN', new THREE.BufferAttribute(Int8Array.from(data.faces, (v) => Math.round(v * 127)), 3, true));
+        g.setAttribute('surf', new THREE.BufferAttribute(Uint8Array.from(data.surfs), 1));
+        g.setAttribute('wear', new THREE.Float32BufferAttribute(new Float32Array(count), 1));
+      }
       g.setIndex(data.index);
       return [finish, g];
     }));
+    const solid = [...made].filter(([finish]) => finish !== 'glow' && finish !== 'leafy').map(([, g]) => g);
+    if (worn && solid.length) weather(solid);
+    return made;
   }
 
   /** Returns a Group. materials can replace a finish, for example { glow: myMaterial }. */
   build(materials = {}, castShadow = true) {
-    const group = new THREE.Group();
-    for (const [finish, g] of this.geometries()) {
-      const mesh = new THREE.Mesh(g, materials[finish] ?? FINISH[finish]);
-      mesh.castShadow = castShadow && finish !== 'glow';
-      mesh.receiveShadow = finish !== 'glow';
-      group.add(mesh);
-    }
-    return group;
+    return assemble(this.geometries(), materials, castShadow);
   }
+}
+
+/** A Group of shapes from Kit.geometries(). Several can share the same ones. */
+export function assemble(geometries, materials = {}, castShadow = true) {
+  const group = new THREE.Group();
+  for (const [finish, g] of geometries) {
+    const mesh = new THREE.Mesh(g, materials[finish] ?? FINISH[finish]);
+    mesh.castShadow = castShadow && finish !== 'glow' && finish !== 'leafy';
+    mesh.receiveShadow = finish !== 'glow';
+    group.add(mesh);
+  }
+  return group;
+}
+
+/** The crown of a tree or a bush: a dark heart with leaves all around it. */
+export function crown(kit, rand, [x, y, z], [w, h], low, high, { count = 80, size = 0.62 } = {}) {
+  const from = new THREE.Color(low), to = new THREE.Color(high), dark = from.clone().multiplyScalar(0.5), seed = rand() * 90;
+  kit.add(boulder(seed, 1, 0.42), dark, { at: [x, y, z], scale: [w * 0.88, h * 0.86, w * 0.88], top: from, finish: 'stone', skin: 'leaf' });
+  // Light from above, and no two twigs quite alike
+  kit.add(foliage(seed, count, size), low, { at: [x, y, z], rot: [0, rand() * 6, 0], scale: [w, h, w], finish: 'leafy', skin: 'sprig',
+    paint: (p, n, c) => c.copy(from).lerp(to, Math.min(1, Math.max(0, (p.y - y) / h * 0.55 + 0.45 + (noise(p.x * 1.7 + 30, p.y * 1.7 + 30, p.z * 1.7 + 30) - 0.5) * 0.7))) });
 }
