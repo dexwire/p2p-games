@@ -74,7 +74,7 @@ function hut({ seed, look }) {
     const [cx, cy, cz] = spine(t + 0.17);
     for (let i = 0; i < count; i++) {
       const a = ((i + (row % 2) * 0.5) / count) * Math.PI * 2;
-      kit.add(straw, rand() > 0.3 ? low : high, { at: [cx + Math.cos(a) * r * 0.86, cy, cz + Math.sin(a) * r * 0.86], rot: [0.85 + rand() * 0.14, -a - Math.PI / 2, (rand() - 0.5) * 0.2], order: 'YXZ', scale: [0.62, 1.05 + rand() * 0.3, 0.7], finish: 'cloth', top: high, paint: icy });
+      kit.add(straw, rand() > 0.3 ? low : high, { at: [cx + Math.cos(a) * r * 0.86, cy, cz + Math.sin(a) * r * 0.86], rot: [0.85 + rand() * 0.14, -a - Math.PI / 2, (rand() - 0.5) * 0.2], order: 'YXZ', scale: [0.62, 1.05 + rand() * 0.3, 0.7], finish: 'cloth', skin: 'thatch', top: high, paint: icy });
     }
   }
   const [tx, ty, tz] = spine(1);

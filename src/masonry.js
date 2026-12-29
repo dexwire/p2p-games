@@ -182,7 +182,7 @@ function cottage({ seed }) {
     const t = row / 7, r = R * 1.3 * (1 - t), count = Math.round(8 + (1 - t) * 20);
     for (let i = 0; i < count; i++) {
       const a = ((i + (row % 2) * 0.5) / count) * Math.PI * 2;
-      kit.add(shape, tile, { at: [Math.cos(a) * r * 0.8, WALLS + PEAK * mix(t, 1, 0.2) + 0.12, Math.sin(a) * r * 0.8], rot: [0.98, -a - Math.PI / 2, 0], order: 'YXZ', scale: [(r * 6.6) / count + 0.06, 0.82 + rand() * 0.08, 0.5], finish: 'cloth', top: rand() > 0.3 ? bright : tile });
+      kit.add(shape, tile, { at: [Math.cos(a) * r * 0.8, WALLS + PEAK * mix(t, 1, 0.2) + 0.12, Math.sin(a) * r * 0.8], rot: [0.98, -a - Math.PI / 2, 0], order: 'YXZ', scale: [(r * 6.6) / count + 0.06, 0.82 + rand() * 0.08, 0.5], finish: 'cloth', skin: 'wood', top: rand() > 0.3 ? bright : tile });
     }
   }
   kit.add(ball(10, 8), GOLD, { at: [0, WALLS + PEAK + 0.1, 0], scale: 0.17, finish: 'metal' });
