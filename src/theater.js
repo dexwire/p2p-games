@@ -10,20 +10,21 @@ const HOLD = 1.2; // seconds that the button has to be held to skip
 const FADE = 0.45;
 const TALK = 0.24; // height of a speech bubble, as a share of the picture
 const HEADS = [1.95, 2.2, 1.75, 1.55]; // how high the bubbles float, by hero
+const KING = 1.75; // and over a villager who plays along
 
-/** heroes: [{ fighter, view }] for each of the four, to borrow while a scene plays. */
-export function createTheater(element, { land, scene, effects, shots, audio, heroes, extras }) {
+/** heroes: [{ fighter, view }] for each of the four, to borrow while a scene plays. extras: the villagers. gild(): turns the trophies that have been won to gold. */
+export function createTheater(element, { land, scene, effects, shots, audio, heroes, extras, gild }) {
   const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 260);
   camera.layers.enable(BUBBLES);
   element.innerHTML = `<i class="dark"></i><button type="button" class="skip hold" tabindex="-1" aria-label="Hold to skip"><i></i>${rings('jump')} <span>⏩</span></button>`;
   const dark = element.querySelector('.dark'), skip = element.querySelector('.skip');
-  const bubbles = HEADS.map(() => {
+  const bubbles = [...HEADS, KING].map(() => {
     const bubble = createBubble(BUBBLES);
     bubble.sprite.visible = false;
     bubble.sprite.renderOrder = 9; // before the walls of light
     return bubble;
   });
-  let play = null; // { scene, begin, done, giants: views of the monsters, opened, ready: devices that let go of the button, held: device -> seconds }
+  let play = null; // { scene, begin, done, giants: views of the monsters and everyone else who is not one of the four, opened, ready: devices that let go of the button, held: device -> seconds }
   let finger = false;
   let shake = 0, cut = -1, fov = 50;
 
@@ -43,7 +44,7 @@ export function createTheater(element, { land, scene, effects, shots, audio, her
     const { done, giants } = play;
     play = null;
     finger = false;
-    giants.forEach(({ view }) => view.remove());
+    giants.forEach(({ actor, view }) => (actor.fighter.build ? view.dispose() : view.remove()));
     heroes.forEach(({ view }) => view.remove());
     bubbles.forEach(({ sprite }) => scene.remove(sprite));
     shots.update([], 0);
@@ -68,19 +69,21 @@ export function createTheater(element, { land, scene, effects, shots, audio, her
   return {
     camera,
     get playing() { return play !== null; },
+    /** Whether a villager is played by an actor, and should not be there twice. */
+    plays: (f) => play !== null && f.kind === 'villager' && play.giants.some(({ actor }) => actor.fighter.person === f.hero),
     /** What the picture is about, for light and shadow. cut: right after a cut, when the light changes at once. */
     focus: { x: 0, y: 0, z: 0, cut: true },
-    /** begin: opens the new part of the map, always called once. done: what comes after. */
-    show(name, begin, done) {
+    /** lead: the hero the story is about. begin: opens the new part of the map, always called once. done: what comes after. */
+    show(name, begin, done, lead) {
       const act = {
-        open,
+        open, gild,
         shake: (power) => { shake = Math.max(shake, power); },
         sound: (sound) => audio.ui(sound),
         gold: (at) => effects.pay(at),
         boom: (at) => play.scene.world.events.push({ type: 'boom', ...at }),
       };
-      const film = createScene(name, land, { actors: heroes.map((h) => h.fighter), act });
-      const giants = Object.values(film.cast).filter((a) => a.fighter.kind === 'rock').map((actor) => ({ actor, view: createFighterView(actor.fighter, 1, scene, land) }));
+      const film = createScene(name, land, { actors: heroes.map((h) => h.fighter), act, lead });
+      const giants = Object.values(film.cast).filter((a) => !heroes.some((h) => h.fighter === a.fighter)).map((actor) => ({ actor, view: createFighterView(actor.fighter, 1, scene, land) }));
       play = { scene: film, begin, done, giants, opened: false, ready: new Set(), held: new Map() };
       cut = -1;
       shake = 0;
@@ -117,15 +120,18 @@ export function createTheater(element, { land, scene, effects, shots, audio, her
       fov = now.fov;
 
       const actors = Object.values(film.cast);
-      heroes.forEach(({ fighter, view }, hero) => {
+      const person = giants.find(({ actor }) => actor.fighter.person !== undefined);
+      if (!person) bubbles[heroes.length].sprite.visible = false;
+      for (const { actor, view } of giants) if (actor !== person?.actor) view.update(dt, seconds);
+      [...heroes, ...(person ? [{ fighter: person.actor.fighter, view: person.view }] : [])].forEach(({ fighter, view }, i) => {
         const actor = actors.find((a) => a.fighter === fighter);
-        const { sprite, say } = bubbles[hero];
+        const { sprite, say } = bubbles[i];
         sprite.visible = Boolean(actor?.words);
         if (!actor) return;
         view.update(dt, seconds);
         if (!actor.words) return;
         say(actor.words);
-        sprite.position.set(fighter.x, fighter.y + HEADS[hero], fighter.z);
+        sprite.position.set(fighter.x, fighter.y + (HEADS[i] ?? KING), fighter.z);
         const from = sprite.userData.words === actor.words && sprite.userData.last > seconds - 0.2 ? sprite.userData.grown : 0.2;
         const grown = from + (1 - from) * (1 - Math.exp(-14 * dt));
         Object.assign(sprite.userData, { words: actor.words, last: seconds, grown });
@@ -133,7 +139,6 @@ export function createTheater(element, { land, scene, effects, shots, audio, her
         const size = grown * TALK * 2 * Math.tan((fov * Math.PI) / 360) * camera.position.distanceTo(sprite.position);
         sprite.scale.set(2.5 * size, size, 1);
       });
-      for (const { view } of giants) view.update(dt, seconds);
       shots.update(film.world.shots, seconds);
       audio.update(dt, [{ ...now.look, yaw: Math.atan2(now.eye.x - now.look.x, now.eye.z - now.look.z) }], film.world);
       const left = film.script.length - film.time;

@@ -1,72 +1,74 @@
-// Draws the ways up to the owls: the whirlwind, the goblins' balloon, and the clouds around the island.
+// Draws the ways up to the owls: the hot spring, the goblins' balloon, and the clouds around the islands.
 import * as THREE from '../vendor/three.module.js';
 import { isRunning } from './rides.js';
-import { ISLE } from './island.js';
-import { Kit, ball, cone, lathe, limb, plume, ring, rod, softEdge } from './kit.js';
+import { ISLES } from './island.js';
+import { Kit, ball, cone, lathe, limb, ring, rod, softEdge } from './kit.js';
 import { mix, noise, random, smooth } from './noise.js';
 
-function createWhirlwind([from], time) {
-  const tall = ISLE.top + 4 - from.y;
-  const rows = 40, wide = (t) => 0.75 + 2.7 * t ** 1.6 + 0.5 * smooth(0.06, 0, t);
-  const group = new THREE.Group();
-  group.position.set(from.x, from.y, from.z);
-  // Three skins that turn at different speeds. The shader bends them all in the same way.
-  const bend = `vec2 bend(float t, float time) { return vec2(sin(t * 4.0 + time * 1.1), cos(t * 3.1 + time * 0.8)) * 0.7 * t * (1.0 - 0.4 * t); }`;
-  [[1, 1, 0.34], [0.72, 1.5, 0.3], [1.35, 0.7, 0.16]].forEach(([size, speed, power], i) => {
-    const profile = Array.from({ length: rows }, (_, k) => [wide(k / (rows - 1)) * size, (k / (rows - 1)) * tall]);
-    const mesh = new THREE.Mesh(lathe(profile, 32), new THREE.ShaderMaterial({
-      uniforms: { uTime: time, uSpeed: { value: speed }, uPower: { value: power }, uSeed: { value: i * 3.7 } },
+// Steam, bubbles and, once the way up is open, a jet of water that rises and falls.
+function createHotSpring([from], time) {
+  const TALL = 11, group = new THREE.Group();
+  group.position.set(from.x, from.y + 0.12, from.z);
+  const jet = new THREE.Group();
+  [[1, 0.62], [0.55, 0.85]].forEach(([size, power], i) => {
+    const profile = Array.from({ length: 24 }, (_, k) => { const t = k / 23; return [size * (0.95 - 0.35 * smooth(0, 0.5, t) + 1.5 * smooth(0.72, 1, t) ** 2), t * TALL - 1.4 * smooth(0.86, 1, t)]; });
+    const mesh = new THREE.Mesh(lathe(profile, 28), new THREE.ShaderMaterial({
+      uniforms: { uTime: time, uPower: { value: power }, uSeed: { value: i * 3.7 } },
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
-      vertexShader: `uniform float uTime; varying vec2 vUv; varying float vFar, vFacing; ${bend}
+      vertexShader: `uniform float uTime, uSeed; varying vec2 vUv; varying float vFar, vFacing;
         void main() {
-          vUv = vec2(uv.x, position.y / ${tall.toFixed(2)});
+          vUv = vec2(uv.x, position.y / ${TALL.toFixed(1)});
           vec3 p = position;
-          p.xz += bend(vUv.y, uTime);
+          p.xz *= 1.0 + 0.1 * sin(uv.x * 25.13 + vUv.y * 9.0 - uTime * 11.0 + uSeed);
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           vFar = -mv.z;
           vFacing = abs(dot(normalize(normalMatrix * normal), normalize(mv.xyz)));
           gl_Position = projectionMatrix * mv;
         }`,
-      fragmentShader: `uniform float uTime, uSpeed, uPower, uSeed; varying vec2 vUv; varying float vFar, vFacing;
+      fragmentShader: `uniform float uTime, uPower, uSeed; varying vec2 vUv; varying float vFar, vFacing;
         void main() {
-          // Streaks that climb as they go round
           float a = vUv.x * 6.28318;
-          float s = sin(a * 2.0 + vUv.y * 26.0 - uTime * 7.0 * uSpeed + uSeed);
-          float f = sin(a * 5.0 + vUv.y * 41.0 - uTime * 10.0 * uSpeed + uSeed + s * 0.8);
-          float streak = smoothstep(-0.2, 1.0, s) * 0.7 + smoothstep(0.3, 1.0, f) * 0.5;
-          float ends = smoothstep(0.0, 0.03, vUv.y) * smoothstep(1.0, 0.72, vUv.y);
-          vec3 c = mix(vec3(0.93, 0.9, 0.78), vec3(0.86, 0.95, 1.0), vUv.y);
-          gl_FragColor = vec4(c, (0.18 + streak) * uPower * ends * smoothstep(0.0, 0.45, vFacing) * smoothstep(0.8, 3.5, vFar) * smoothstep(170.0, 70.0, vFar));
+          float streak = 0.5 + 0.5 * sin(a * 9.0 + sin(vUv.y * 14.0 - uTime * 13.0 + uSeed) * 1.6);
+          float gush = 0.5 + 0.5 * sin(vUv.y * 22.0 - uTime * 17.0 + a * 2.0);
+          vec3 c = mix(vec3(0.35, 0.78, 0.9), vec3(1.0), 0.35 + 0.4 * streak * gush + 0.4 * vUv.y);
+          gl_FragColor = vec4(c, (0.35 + 0.65 * streak * gush) * uPower * smoothstep(1.0, 0.8, vUv.y) * smoothstep(0.0, 0.35, vFacing) * smoothstep(0.6, 2.5, vFar));
           #include <colorspace_fragment>
         }`,
     }));
     mesh.frustumCulled = false;
-    group.add(mesh);
+    jet.add(mesh);
   });
-  // Leaves and petals that fly round in it
-  const COUNT = 90;
-  const bits = new THREE.InstancedMesh(plume(0.3), new THREE.MeshLambertMaterial({ side: THREE.DoubleSide }), COUNT);
-  bits.frustumCulled = false;
-  const rand = random(61), tones = ['#8fb04a', '#d8a83c', '#c4683a', '#f4f0e0', '#f2a8c0'], tint = new THREE.Color();
-  const items = Array.from({ length: COUNT }, (_, i) => {
-    bits.setColorAt(i, tint.set(tones[i % tones.length]));
-    return { at: rand(), speed: 0.055 + rand() * 0.06, round: 3 + rand() * 2.5, size: 0.16 + rand() * 0.2, out: 0.8 + rand() * 0.6 };
-  });
-  group.add(bits);
+  group.add(jet);
+  const STEAM = 26, DROPS = 60;
+  const steam = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), softEdge(new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.4, depthWrite: false, emissive: '#b8c8d0', emissiveIntensity: 0.55 })), STEAM);
+  const drops = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), new THREE.MeshStandardMaterial({ color: '#d8f6ff', roughness: 0.15, emissive: '#5ab8d0', emissiveIntensity: 0.35 }), DROPS);
+  steam.frustumCulled = drops.frustumCulled = false;
+  group.add(steam, drops);
   const m = new THREE.Object3D();
   return {
     group,
-    update(seconds) {
-      items.forEach((b, i) => {
-        const t = (b.at + seconds * b.speed) % 1, a = seconds * b.round * (1.2 - t * 0.6) + i;
-        const r = wide(t) * b.out;
-        m.position.set(Math.cos(a) * r + Math.sin(t * 4 + seconds * 1.1) * 0.7 * t * (1 - 0.4 * t), t * tall, Math.sin(a) * r + Math.cos(t * 3.1 + seconds * 0.8) * 0.7 * t * (1 - 0.4 * t));
-        m.rotation.set(seconds * 3 + i, -a, seconds * 2);
-        m.scale.setScalar(b.size * smooth(0, 0.05, t) * smooth(1, 0.8, t));
+    /** open: throws heroes up to the island. */
+    update(seconds, open) {
+      const rise = open ? 0.72 + 0.28 * Math.sin(seconds * 1.7) * Math.sin(seconds * 0.63 + 1) : 0;
+      jet.visible = open;
+      jet.scale.set(1, Math.max(0.01, rise), 1);
+      for (let i = 0; i < STEAM; i++) {
+        const t = (seconds * 0.09 + i / STEAM) % 1, a = i * 2.4 + t * 2;
+        m.position.set(Math.cos(a) * (0.7 + t * 2.2) + t * t * 3, t * (open ? 15 : 7), Math.sin(a) * (0.7 + t * 2.2));
+        m.scale.setScalar((0.6 + t * 2.4) * smooth(0, 0.15, t) * smooth(1, 0.6, t));
         m.updateMatrix();
-        bits.setMatrixAt(i, m.matrix);
-      });
-      bits.instanceMatrix.needsUpdate = true;
+        steam.setMatrixAt(i, m.matrix);
+      }
+      for (let i = 0; i < DROPS; i++) {
+        // Bubbles that hop on the water, and drops that fall from the top of the jet
+        const t = (seconds * (0.5 + (i % 7) * 0.05) + i * 0.618) % 1, a = i * 2.4, high = open && i % 3;
+        const out = high ? 0.5 + t * (1.4 + (i % 5) * 0.35) : 0.4 + (i % 9) * 0.2;
+        m.position.set(Math.cos(a) * out, high ? TALL * rise * (1 - t * t) : Math.sin(t * Math.PI) * 0.4, Math.sin(a) * out);
+        m.scale.setScalar((high ? 0.09 : 0.06) * (0.6 + (i % 4) * 0.25));
+        m.updateMatrix();
+        drops.setMatrixAt(i, m.matrix);
+      }
+      steam.instanceMatrix.needsUpdate = drops.instanceMatrix.needsUpdate = true;
     },
   };
 }
@@ -128,11 +130,11 @@ function createBalloon() {
 
 function createClouds() {
   const rand = random(77);
-  const material = softEdge(new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.95, depthWrite: false, emissive: '#a8bccc', emissiveIntensity: 0.6 }));
+  const material = softEdge(new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.95, depthWrite: false, emissive: '#c4d4e2', emissiveIntensity: 1.1 }));
   const puffs = [];
-  for (let i = 0; i < 13; i++) {
-    const a = i * 2.39996, far = 27 + rand() * 40, y = ISLE.top - 10 + rand() * 17;
-    for (let k = 0; k < 4; k++) puffs.push({ a: a + (k - 1.5) * 3.2 / far, far: far + rand() * 3, y: y + rand() * 1.4 - (k % 3 ? 0 : 0.6), size: 2 + rand() * 2.4, speed: 0.0035 });
+  for (const isle of ISLES) for (let i = 0; i < 11; i++) {
+    const a = i * 2.39996, far = 27 + rand() * 40, y = isle.top - 10 + rand() * 17;
+    for (let k = 0; k < 4; k++) puffs.push({ isle, a: a + (k - 1.5) * 3.2 / far, far: far + rand() * 3, y: y + rand() * 1.4 - (k % 3 ? 0 : 0.6), size: 2 + rand() * 2.4, speed: 0.0035 });
   }
   const mesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 3), material, puffs.length);
   mesh.frustumCulled = false;
@@ -142,7 +144,7 @@ function createClouds() {
     update(seconds) {
       puffs.forEach((p, i) => {
         const a = p.a + seconds * p.speed;
-        m.position.set(ISLE.x + Math.cos(a) * p.far, p.y + Math.sin(seconds * 0.2 + p.a) * 0.5, ISLE.z + Math.sin(a) * p.far);
+        m.position.set(p.isle.x + Math.cos(a) * p.far, p.y + Math.sin(seconds * 0.2 + p.a) * 0.5, p.isle.z + Math.sin(a) * p.far);
         m.scale.set(p.size * 1.25, p.size * 0.95, p.size * 1.25);
         m.updateMatrix();
         mesh.setMatrixAt(i, m.matrix);
@@ -155,14 +157,13 @@ function createClouds() {
 /** time: the shared clock of the shaders. */
 export function createSkyRides(land, time) {
   const group = new THREE.Group();
-  const whirl = createWhirlwind(land.ways.whirl, time), balloon = createBalloon(), clouds = createClouds();
-  group.add(balloon.group, clouds.mesh, whirl.group);
+  const spring = createHotSpring(land.ways.spring, time), balloon = createBalloon(), clouds = createClouds();
+  group.add(balloon.group, clouds.mesh, spring.group);
   return {
     group,
     /** b: the balloon of the world, see rides.js. */
     update(b, seconds) {
-      whirl.group.visible = isRunning(land);
-      whirl.update(seconds);
+      spring.update(seconds, isRunning(land, 'spring'));
       clouds.update(seconds);
       balloon.update(b, seconds);
     },

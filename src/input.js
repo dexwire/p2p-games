@@ -1,4 +1,4 @@
-// Reads gamepads (standard layout) and two keyboard stand-ins for testing.
+// Reads gamepads (standard layout), two keyboard stand-ins for testing, and the touch screen (see touch.js).
 
 const BUTTON = { A: 0, B: 1, X: 2, Y: 3, START: 9, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEADZONE = 0.22;
@@ -61,6 +61,10 @@ function readKeyboard(k) {
 }
 
 let previous = new Map();
+const others = new Map();
+
+/** Adds a device that is not read here. read(): its state, with the stick as it is, or null while it is not there. */
+export const addDevice = (id, read) => others.set(id, read);
 
 /** Returns a Map of device id -> state. jump, attack, swap and start are true only on the frame they are pressed. jumpHeld stays true. */
 export function pollInputs() {
@@ -69,6 +73,10 @@ export function pollInputs() {
     if (pad?.connected) raw.set(`pad-${pad.index}`, readPad(pad));
   }
   for (const id in KEYBOARDS) raw.set(id, readKeyboard(KEYBOARDS[id]));
+  for (const [id, read] of others) {
+    const now = read();
+    if (now) raw.set(id, { ...now, x: axis(now.x), y: axis(now.y) });
+  }
   tapped.clear();
 
   const result = new Map();

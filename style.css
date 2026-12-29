@@ -1,13 +1,19 @@
+/* Every emoji comes with the game, so that no device has to have it. The numbers are left out, or else they would look like emoji too. */
+@font-face { font-family: Signs; src: url("./vendor/twemoji.woff2") format("woff2"); font-display: block; unicode-range: U+200D, U+203C, U+2049, U+2122-3299, U+FE0F, U+1F000-1FAFF, U+E0020-E007F; }
+/* The game's own signs, in place of some of them. Drawn in tools/signs.py. */
+@font-face { font-family: Signs; src: url("./src/signs.woff2") format("woff2"); font-display: block; unicode-range: U+1F3DE; }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2a24; color: #2b2a24; font: 700 18px/1.4 ui-rounded, "Nunito", "Trebuchet MS", system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2a24; color: #2b2a24; font: 700 18px/1.4 Signs, ui-rounded, "Nunito", "Trebuchet MS", system-ui, sans-serif; }
+button { font-family: inherit; }
+.face { width: 1.25em; height: 1.25em; vertical-align: -0.28em; }
 #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
 #hud { position: fixed; inset: 0; pointer-events: none; }
 
 .view { position: absolute; outline: 2px solid #2b2a24; }
 .tag { position: absolute; top: 14px; left: 14px; display: flex; align-items: center; gap: 10px; padding: 4px 14px 4px 5px; border-radius: 99px; background: #fbf4e2; }
 .tag b { padding: 3px 12px; border-radius: 99px; background: var(--player); color: #221c14; }
-.hearts { color: #d62246; font-size: 26px; line-height: 1; letter-spacing: 2px; }
+.hearts { font-size: 24px; line-height: 1; letter-spacing: 2px; }
 .lost { position: absolute; top: 40%; left: 50%; width: max-content; max-width: 90%; margin: 0; padding: 12px 20px; transform: translateX(-50%); border-radius: 16px; background: #fff; text-align: center; }
 .view pre { position: absolute; left: 14px; bottom: 14px; margin: 0; padding: 8px 12px; border-radius: 8px; background: #20243acc; color: #fff; font: 13px/1.5 ui-monospace, monospace; }
 
@@ -15,7 +21,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #2b2a24; col
 .menu { position: fixed; inset: 0; z-index: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vmin; padding: 3vh 16px; background: #1d2a3ab3; text-align: center; }
 .menu.title { justify-content: space-between; background: none; }
 .menu.controls { background: #1d2a3ae6; }
-h1 { margin: 0; color: #fff6df; font: 700 clamp(38px, 9vw, 104px)/1 "Bookman Old Style", "Palatino Linotype", Palatino, Georgia, serif; text-shadow: 0 3px 0 #5a3a1e, 0 6px 22px #2b1c0fb0; }
+h1 { margin: 0; color: #fff6df; font: 700 clamp(38px, 9vw, 104px)/1 Signs, "Bookman Old Style", "Palatino Linotype", Palatino, Georgia, serif; text-shadow: 0 3px 0 #5a3a1e, 0 6px 22px #2b1c0fb0; }
 h2 { margin: 0; color: #fff6df; font-size: clamp(26px, 5vmin, 46px); line-height: 1.2; }
 h2 b { padding: 4px 22px; border-radius: 99px; color: #221c14; }
 nav { display: flex; flex-direction: column; gap: 14px; }
@@ -23,6 +29,8 @@ nav { display: flex; flex-direction: column; gap: 14px; }
 .menu button { padding: 12px 34px; border: 5px solid transparent; border-radius: 99px; background: #fbf4e2; color: #2b2a24; font: inherit; font-size: clamp(20px, 4vmin, 34px); cursor: pointer; }
 .menu button.on { border-color: #e0901c; background: #ffd76b; transform: scale(1.08); }
 .menu button i { font-style: normal; }
+.menu button.locked { opacity: 0.6; }
+.menu button.no { animation: shake 0.35s; }
 
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2vmin; width: min(100%, 150vh, 1100px); }
 figure { display: flex; flex-direction: column; margin: 0; border-radius: 20px; overflow: hidden; background: #fbf4e2; }
@@ -45,26 +53,33 @@ figcaption .rings, figcaption .stick, figcaption .start-button { font-size: clam
 .start-button { position: relative; display: inline-block; flex: none; width: 1em; height: 1em; border-radius: 50%; background: #2f3340; }
 .start-button i { position: absolute; top: 0.33em; left: 0.2em; width: 0.6em; height: 0.34em; border: 0.05em solid #fff; border-radius: 1em; background: linear-gradient(#fff, #fff) 50% 22% / 0.26em 0.035em no-repeat, linear-gradient(#fff, #fff) 50% 50% / 0.26em 0.035em no-repeat, linear-gradient(#fff, #fff) 50% 78% / 0.26em 0.035em no-repeat, #e08a00; }
 
-#map { position: fixed; right: 16px; bottom: 16px; width: clamp(96px, 17vmin, 168px); aspect-ratio: 1; border: 4px solid #fbf4e2; border-radius: 50%; background: #2b2a24; pointer-events: none; }
+#map { position: fixed; right: 16px; bottom: 16px; width: clamp(108px, 21vmin, 208px); aspect-ratio: 1; border: 4px solid #fbf4e2; border-radius: 50%; background: #2b2a24; pointer-events: none; }
 #map canvas { width: 100%; height: 100%; border-radius: 50%; }
-#map i { position: absolute; z-index: 1; width: 15px; height: 18px; clip-path: polygon(50% 0, 100% 100%, 50% 78%, 0 100%); }
+#map i { position: absolute; z-index: 2; width: clamp(21px, 3.9vmin, 34px); aspect-ratio: 1; border: 2px solid var(--player); border-radius: 50%; background: var(--player); transform: translate(-50%, -50%); }
+#map i::before { content: ''; position: absolute; inset: -8px; background: var(--player); clip-path: polygon(50% 0, calc(50% + 6px) 8px, calc(50% - 6px) 8px); transform: rotate(var(--turn)); }
+#map .face { position: relative; display: block; width: 100%; height: 100%; }
 [data-players="0"] #map { display: none; }
 [data-players="2"] #map { right: 50%; transform: translateX(50%); }
 [data-players="3"] #map, [data-players="4"] #map { right: 50%; bottom: 50%; transform: translate(50%, 50%); }
 
-.place { position: absolute; top: 22%; left: 0; width: 100%; margin: 0; color: #fff6df; font: 700 clamp(24px, 4.5vmin, 44px)/1.1 "Bookman Old Style", "Palatino Linotype", Palatino, Georgia, serif; text-align: center; text-shadow: 0 2px 0 #3a2616, 0 3px 14px #2b1c0f; opacity: 0; animation: arrive 4s ease-in-out; }
+.place { position: absolute; top: 22%; left: 0; width: 100%; margin: 0; color: #fff6df; font: 700 clamp(24px, 4.5vmin, 44px)/1.1 Signs, "Bookman Old Style", "Palatino Linotype", Palatino, Georgia, serif; text-align: center; text-shadow: 0 2px 0 #3a2616, 0 3px 14px #2b1c0f; opacity: 0; animation: arrive 4s ease-in-out; }
 @keyframes arrive { 0%, 100% { opacity: 0; } 15%, 75% { opacity: 1; } }
+
+.prize { position: absolute; top: 36%; left: 50%; display: flex; align-items: center; gap: 12px; width: max-content; max-width: 94%; margin: 0; padding: 8px 24px; transform: translateX(-50%); border: 4px solid #ffc43d; border-radius: 99px; background: #fbf4e2; font-size: clamp(24px, 6vmin, 46px); opacity: 0; animation: arrive 5s ease-in-out; }
+.prize small { font-size: 0.6em; }
+.quests small { font-size: 0.85em; }
+.dab { display: inline-block; width: 1em; height: 1em; border-radius: 50%; box-shadow: inset 0 0 0 2px #2b2a2440; vertical-align: -0.12em; }
 
 #join-hint { position: fixed; top: 12px; left: 50%; margin: 0; padding: 4px 14px 4px 8px; transform: translateX(-50%); border-radius: 99px; background: #ffffffd9; font-size: 15px; pointer-events: none; }
 #fullscreen, #sound, #install { position: fixed; top: 12px; right: 12px; z-index: 1; width: 44px; height: 44px; border: 0; border-radius: 12px; background: #ffffffd9; color: inherit; font-size: 22px; cursor: pointer; }
 /* The fourth player's name starts beside the round map, not under it. */
-[data-players="4"] .view:nth-of-type(4) .tag { margin-left: calc(clamp(96px, 17vmin, 168px) / 2 - 4px); }
+[data-players="4"] .view:nth-of-type(4) .tag { margin-left: calc(clamp(108px, 21vmin, 208px) / 2 - 4px); }
 
 .moves { position: absolute; bottom: 5%; left: 50%; display: flex; align-items: center; gap: 22px; width: max-content; max-width: 94%; margin: 0; padding: 6px 24px; border-radius: 99px; background: #fbf4e2; font-size: clamp(28px, 5vmin, 42px); line-height: 1.25; opacity: 0; transform: translateX(-50%); animation: arrive 6s ease-in-out; }
 /* Above the map, or in the empty quarter */
-[data-players="2"] #join-hint { top: auto; bottom: calc(clamp(96px, 17vmin, 168px) + 28px); }
+[data-players="2"] #join-hint { top: auto; bottom: calc(clamp(108px, 21vmin, 208px) + 28px); }
 [data-players="3"] #join-hint { top: 75%; left: 75%; scale: 1.5; }
-#fault { position: fixed; right: 0; bottom: 0; left: 0; margin: 0; padding: 10px 16px; background: #8f1d33; color: #fff; font-size: 15px; text-align: center; }
+#fault { position: fixed; z-index: 11; right: 0; bottom: 0; left: 0; margin: 0; padding: 10px 16px; background: #8f1d33; color: #fff; font-size: 15px; text-align: center; }
 
 #sound { right: 64px; }
 #install { right: 116px; width: auto; padding: 0 14px; font: inherit; }
@@ -80,8 +95,11 @@ body:not([data-menu="title"]) #install { display: none; }
 @keyframes bounce { 25% { transform: scale(1.5); } 60% { transform: scale(0.95); } }
 .quests { position: absolute; top: 66px; left: 14px; display: flex; flex-flow: column wrap; align-items: flex-start; align-content: flex-start; gap: 6px; max-height: min(40%, 230px); }
 .quests span { padding: 3px 14px; border-radius: 99px; background: #fbf4e2e6; }
-[data-players="4"] .view:nth-of-type(4) .quests { margin-left: calc(clamp(96px, 17vmin, 168px) / 2 - 4px); }
+/* The quest of the adventure, in the colour of its arrow */
+.quests .main { border: 4px solid #2f8cff; background: #e4f1ff; font-size: 1.15em; }
+[data-players="4"] .view:nth-of-type(4) .quests { margin-left: calc(clamp(108px, 21vmin, 208px) / 2 - 4px); }
 #map b { position: absolute; font-size: clamp(11px, 2vmin, 17px); line-height: 1; transform: translate(-50%, -50%); }
+#map .main { z-index: 1; padding: 2px; border: 2px solid #fff; border-radius: 50%; background: #2f8cff; }
 .talk { position: absolute; top: 60%; left: calc(50% + 11vmin); margin: 0; padding: 5px 14px 5px 6px; border-radius: 99px; background: #fbf4e2; font-size: 28px; }
 
 .shop { position: absolute; right: 0; bottom: 14px; left: 0; width: min(94%, 760px); margin: 0 auto; padding: 10px; border-radius: 22px; background: #fbf4e2; }
@@ -95,7 +113,29 @@ body:not([data-menu="title"]) #install { display: none; }
 .goods i { display: block; font-size: 32px; font-style: normal; line-height: 1.2; }
 .goods small { font-size: 14px; white-space: nowrap; }
 .shop p { margin: 8px 0 0; text-align: center; }
-.shop .rings:last-of-type { margin-left: 20px; }
+.shop .out { margin-left: 20px; }
+:is(.shop, .builder) { pointer-events: auto; }
+:is(.shop, .builder) button { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+:is(.goods span, .builder .part) { cursor: pointer; }
+/* The magic mirror: one line for each part of a character. Sized by the height of the view. */
+.builder { position: absolute; top: 58px; bottom: 10px; left: 14px; display: flex; flex-direction: column; justify-content: center; width: 200px; container-type: size; }
+.builder > * { width: max-content; background: #fbf4e2; }
+.builder .part { display: flex; align-items: center; justify-content: space-between; width: min(200px, 46cqh); height: min(62px, 12.4cqh); border: min(4px, 1cqh) solid transparent; padding: 0 min(6px, 1cqh); }
+.builder .part:first-child { border-radius: 22px 22px 0 0; }
+.builder .part b { width: min(16px, 4.4cqh); height: min(20px, 5.4cqh); background: #e08a00; clip-path: polygon(100% 0, 100% 100%, 0 50%); visibility: hidden; }
+.builder .part b:last-child { transform: scaleX(-1); }
+.builder .on { border-color: var(--player); border-radius: 16px; background: #fff; }
+.builder .on b { visibility: visible; }
+.builder .part span { display: flex; align-items: center; gap: min(8px, 1.4cqh); }
+.builder i { font-size: min(40px, 10.5cqh); font-style: normal; line-height: 1; }
+.builder small { font-size: min(24px, 5.4cqh); line-height: 1; }
+.builder .missing i { opacity: 0.55; }
+.builder .no { animation: shake 0.35s; }
+.builder p { width: min(200px, 46cqh); margin: 0; padding: min(8px, 2cqh) 0; border-radius: 0 0 22px 22px; font-size: min(20px, 4.6cqh); text-align: center; white-space: nowrap; }
+.builder .hint { display: block; height: 1.6em; font-size: min(24px, 6cqh); }
+.builder p :is(.rings, .stick) { font-size: min(36px, 8.4cqh); }
+[data-players="4"] .view:nth-of-type(4) .builder { margin-left: calc(clamp(108px, 21vmin, 208px) / 2 - 4px); }
+.view:has(.builder:not([hidden])) :is(.quests, .moves, .lesson, .place) { visibility: hidden; }
 /* The shop and the talk button take the place of the hero's moves. */
 .view:has(.shop:not([hidden]), .talk:not([hidden])) .moves { visibility: hidden; }
 [data-menu="controls"] :is(#sound, #fullscreen) { display: none; }
@@ -107,6 +147,15 @@ body:not([data-menu="title"]) #install { display: none; }
 .lesson .dots { display: flex; gap: 8px; }
 .lesson .dots i { width: clamp(16px, 3vmin, 26px); aspect-ratio: 1; border: 4px solid #b9ab8c; border-radius: 50%; }
 .lesson .dots .full { border-color: #3a9d4a; background: #5fce6c; }
+.lesson .faces { display: flex; gap: clamp(4px, 1vmin, 10px); }
+.lesson .faces i { display: grid; padding: 3px; border: 4px solid #b9ab8c; border-radius: 50%; }
+.lesson .faces .face { width: clamp(30px, 7vmin, 60px); height: auto; opacity: 0.45; }
+body:not([data-players="1"]) .lesson .faces { gap: 2px; }
+body:not([data-players="1"]) .lesson .faces i { padding: 1px; border-width: 3px; }
+body:not([data-players="1"]) .lesson .faces .face { width: clamp(20px, 4.4vmin, 44px); }
+.lesson .faces .full { border-color: #3a9d4a; background: #5fce6c; }
+.lesson .faces .full .face { opacity: 1; }
+.lesson .faces .on { scale: 1.2; margin: 0 clamp(3px, 0.7vmin, 7px); }
 .lesson .tap .lit { animation: press 1s infinite; }
 .lesson .twice .lit { animation: press-twice 1.6s infinite; }
 :is(.lesson, #scene) .hold .lit { animation: press-long 2.6s infinite; }
@@ -116,6 +165,14 @@ body:not([data-menu="title"]) #install { display: none; }
 @keyframes press-long { 0%, 10%, 85%, 100% { scale: 1.18; } 20%, 75% { scale: 0.75; background: #fff; } }
 @keyframes lean { 0%, 100% { translate: 0; } 25% { translate: 0 -0.12em; } 50% { translate: 0.12em 0; } 75% { translate: -0.12em 0; } }
 .view.learning .moves { display: none; }
+/* How much is left of a boss */
+.boss { position: absolute; bottom: 5%; left: 50%; display: grid; justify-items: center; gap: 4px; width: min(58%, 520px); margin: 0; transform: translateX(-50%); }
+.boss[hidden] { display: none; }
+.view:has(.boss:not([hidden])) :is(.place, .moves) { visibility: hidden; }
+.boss b { padding: 0 16px; border-radius: 99px; background: #2b1420d9; color: #fbf4e2; font-size: clamp(18px, 4vmin, 32px); }
+.boss i { display: block; width: 100%; height: clamp(14px, 2.6vmin, 24px); overflow: hidden; border: 3px solid #fbf4e2; border-radius: 99px; background: #2b1420d9; }
+.boss s { display: block; height: 100%; border-radius: 99px; background: linear-gradient(#ff8a6a, #d8322a); transition: width 0.25s; }
+.boss.angry s { background: linear-gradient(#ffd23c, #ff5a1c); }
 .barred { position: absolute; top: 34%; left: 50%; margin: 0; padding: 4px 16px; transform: translateX(-50%); border-radius: 99px; background: #fbf4e2; font-size: clamp(30px, 6vmin, 52px); line-height: 1.3; }
 
 .menu.chapter { background: #1d2a3ad9; }
@@ -124,6 +181,11 @@ body:not([data-menu="title"]) #install { display: none; }
 .badges { display: flex; gap: 2vmin; margin: 0; }
 .badges b { display: grid; place-items: center; width: clamp(46px, 10vmin, 86px); aspect-ratio: 1; border-radius: 50%; background: #fbf4e255; font-size: clamp(22px, 5vmin, 44px); font-weight: 400; }
 .badges .won { background: #5fce6c; }
+.menu.title .trophies { position: absolute; top: 16px; left: 16px; flex-direction: column; gap: 6px; }
+.menu.title .trophies b { width: clamp(30px, 6vmin, 52px); font-size: clamp(15px, 3vmin, 28px); }
+.trophies { flex-wrap: wrap; justify-content: center; }
+.trophies b { filter: grayscale(1) brightness(0.55); }
+.trophies .won { background: var(--of, #ffd76b); filter: none; }
 .badges .now { background: #ffd76b; outline: 5px solid #fff; }
 .view.learning .quests, [data-menu="chapter"] .moves { visibility: hidden; }
 
@@ -137,3 +199,94 @@ body:not([data-menu="title"]) #install { display: none; }
 /* Fills up while the button is held. */
 .skip > i { position: absolute; inset: 0; background: #ffb81f; transform: scaleX(var(--held, 0)); transform-origin: left; }
 .skip.held .lit { animation: none; }
+
+/* The loading screen. Only transform and opacity move, because those go on while the page is busy. */
+#splash { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3.5vmin; background: radial-gradient(circle at 50% 42%, #57503c, #2b2a24 62vmin); transition: opacity 0.6s; }
+#splash.gone { opacity: 0; pointer-events: none; }
+#splash img { width: clamp(150px, 42vmin, 420px); height: auto; transform-origin: 45% 100%; animation: sway 2.4s ease-in-out infinite; will-change: transform; }
+#splash p { margin: 0; color: #fff6df; font: 700 clamp(34px, 9vmin, 92px)/1.1 Signs, "Bookman Old Style", "Palatino Linotype", Palatino, Georgia, serif; text-align: center; text-shadow: 0 3px 0 #5a3a1e; }
+#splash span { display: flex; gap: 14px; }
+#splash i { width: clamp(11px, 2vmin, 18px); aspect-ratio: 1; border-radius: 50%; background: #ffd76b; animation: glimmer 1.2s ease-in-out infinite; will-change: transform, opacity; }
+#splash i:nth-child(2) { background: #46b39f; animation-delay: 0.2s; }
+#splash i:nth-child(3) { background: #e0457f; animation-delay: 0.4s; }
+@keyframes sway { 0%, 100% { transform: rotate(-5deg); } 50% { transform: rotate(5deg) translateY(-4%); } }
+@keyframes glimmer { 0%, 70%, 100% { opacity: 0.35; transform: none; } 30% { opacity: 1; transform: translateY(-45%); } }
+@media (prefers-reduced-motion: reduce) { #splash img { animation: none; } #splash i { animation-name: glow; } }
+@keyframes glow { 0%, 70%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
+
+/* The controls on a touch screen, for one player. The three buttons lie as on a controller: left, right and bottom. */
+:root { --edge-left: max(14px, env(safe-area-inset-left)); --edge-right: max(14px, env(safe-area-inset-right)); --edge-top: max(12px, env(safe-area-inset-top)); --edge-bottom: max(14px, env(safe-area-inset-bottom)); --key: clamp(62px, 17vmin, 104px); }
+html { touch-action: manipulation; overscroll-behavior: none; -webkit-text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+body { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#game, #touch, #touch * { touch-action: none; }
+#touch { position: fixed; inset: 0; pointer-events: none; }
+#touch .ground { position: absolute; bottom: 0; left: 0; width: 45%; height: calc(100% - 90px); pointer-events: auto; }
+#touch .base { position: absolute; left: calc(var(--edge-left) + 72px); width: 128px; height: 128px; margin: -64px; border: 4px solid #fbf4e2b3; border-radius: 50%; background: #2f334066; opacity: 0.8; }
+#touch .base { bottom: calc(var(--edge-bottom) + 72px); }
+#touch .base i { position: absolute; inset: 29px; border: 4px solid #fff; border-radius: 50%; background: #ffb81fd9; }
+#touch .base.down { opacity: 1; }
+#touch button { position: absolute; display: grid; place-items: center; width: var(--key); height: var(--key); margin: 0; padding: 0; border: 4px solid #fbf4e2; border-radius: 50%; background: #2f3340a6; color: #fff; font-size: calc(var(--key) * 0.5); line-height: 1; pointer-events: auto; cursor: pointer; }
+#touch button.down { background: #ffb81f; scale: 0.92; }
+#touch .jump { right: calc(var(--edge-right) + var(--key) * 0.8); bottom: var(--edge-bottom); }
+#touch .attack { right: calc(var(--edge-right) + var(--key) * 1.6); bottom: calc(var(--edge-bottom) + var(--key) * 0.85); }
+#touch .block { right: var(--edge-right); bottom: calc(var(--edge-bottom) + var(--key) * 0.85); }
+#touch .swap { top: var(--edge-top); right: var(--edge-right); }
+#touch .swap .face { width: 76%; height: auto; pointer-events: none; }
+#touch .start { top: var(--edge-top); left: var(--edge-left); width: 52px; height: 52px; border: 0; background: none; font-size: 52px; }
+#touch .start-button { display: block; pointer-events: none; }
+#touch .talks { background: #fbf4e2; border-color: #ffb81f; font-size: calc(var(--key) * 0.4); }
+#touch .learn { border-color: #ffb81f; box-shadow: 0 0 0 5px #ffb81f80; animation: nudge 1s ease-in-out infinite; }
+#touch.panel > :not(.start) { display: none; }
+
+/* What else is on the screen makes room for them. */
+[data-touch] .rings { background: #2f3340; }
+[data-touch] .rings i { display: none; }
+[data-touch] .rings::after { content: "🔄"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 0.56em; line-height: 1; }
+[data-touch] .rings.jump::after { content: var(--jump); }
+[data-touch] .rings.attack::after { content: var(--attack); }
+[data-touch] .rings.block::after { content: var(--block); }
+[data-touch] .lesson .tap .rings { animation: tap 1s infinite; }
+[data-touch] .lesson .twice .rings { animation: tap-twice 1.6s infinite; }
+[data-touch] .lesson .hold .rings { animation: tap-long 2.6s infinite; }
+@keyframes tap { 0%, 45%, 100% { scale: 1; } 22% { scale: 0.8; background: #ffb81f; } }
+@keyframes tap-twice { 0%, 20%, 28%, 48%, 100% { scale: 1; } 10%, 38% { scale: 0.8; background: #ffb81f; } }
+@keyframes tap-long { 0%, 10%, 85%, 100% { scale: 1; } 20%, 75% { scale: 0.8; background: #ffb81f; } }
+[data-touch] .skip .rings, [data-touch] :is(.shop, .builder) p :is(.rings, .stick), [data-touch] :is(.talk, .moves) { display: none; }
+[data-touch] .skip { right: var(--edge-right); padding: 12px 24px; }
+[data-touch] .tag { top: calc(var(--edge-top) + 5px); left: calc(var(--edge-left) + 62px); }
+[data-touch] .quests { top: calc(var(--edge-top) + 62px); left: var(--edge-left); }
+[data-touch] #map { top: var(--edge-top); right: calc(var(--edge-right) + var(--key) + 12px); bottom: auto; width: clamp(92px, 21vmin, 170px); }
+[data-touch] :is(.lesson, .boss) { bottom: var(--edge-bottom); }
+[data-touch] .lesson { max-width: calc(100% - var(--key) * 2.6 - 190px); }
+[data-touch] .boss { width: min(calc(100% - var(--key) * 5.2 - 60px), 520px); }
+[data-touch] :is(.shop, .builder) button { padding: 6px 22px; border-radius: 99px; background: #2f3340; color: #fff; }
+[data-touch] .goods { overflow-x: auto; touch-action: pan-x; scrollbar-width: none; }
+[data-touch] .shop { bottom: var(--edge-bottom); }
+[data-touch] .builder { top: calc(var(--edge-top) + 58px); left: var(--edge-left); }
+[data-touch] .builder p { display: flex; flex-wrap: wrap; justify-content: space-evenly; }
+[data-touch] .builder .hint { width: 100%; }
+[data-touch] .builder button { width: 44%; height: min(48px, 13cqh); padding: 0; font-size: min(26px, 7cqh); }
+[data-touch] .builder .part b { visibility: visible; }
+[data-touch][data-menu=""]:not([data-scene]) :is(#sound, #fullscreen) { display: none; }
+#sound { right: calc(var(--edge-right) + 50px); }
+#fullscreen { right: var(--edge-right); }
+.or-touch { display: none; }
+@media (any-pointer: coarse) { .or-touch { display: inline; } }
+@media (max-width: 760px) { [data-touch] .tag b { display: none; } [data-touch] .tag { padding-left: 14px; } }
+/* A phone held upright */
+@media (max-aspect-ratio: 1) {
+  [data-touch] .tag { top: calc(var(--edge-top) + 62px); left: var(--edge-left); }
+  [data-touch] .quests { top: calc(var(--edge-top) + 112px); }
+  [data-touch] :is(.lesson, .boss) { bottom: calc(var(--edge-bottom) + var(--key) * 1.85 + 24px); }
+  [data-touch] .lesson { max-width: 94%; }
+  [data-touch] .boss { width: 80%; }
+  #touch .ground { height: 60%; }
+}
+/* The menus on the low screen of a phone */
+@media (max-height: 480px) {
+  .menu { gap: 10px; }
+  .menu:not(.title) nav { flex-flow: row wrap; justify-content: center; }
+  .menu button { padding: 8px 24px; }
+}
+@media (max-height: 480px) { .cards { gap: 8px; width: min(100%, 112vh); } .cards figcaption { gap: 8px; padding: 4px; } .cards figcaption :is(.rings, .stick, .start-button) { font-size: 34px; } }
+@media (max-aspect-ratio: 1) { .menu.title h1 { margin-top: 64px; } }

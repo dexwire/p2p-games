@@ -1,7 +1,7 @@
 // Moves a hero. Every number of a pose is a small spring that chases the pose the hero should be in now.
 // That gives weight: moves start gently, overshoot a little and settle, and a blow simply kicks the springs.
 import * as THREE from '../vendor/three.module.js';
-import { DASH, BOMB, NOVA, SPIN, STORM, ROLL, swingOf } from './sim.js';
+import { DASH, HOP, BOMB, NOVA, SPIN, STORM, ROLL, swingOf } from './sim.js';
 import { DRESSED, SKIN } from './sculpt.js';
 import { itemById } from './cosmetics.js';
 import { KEYS, POSES } from './poses.js';
@@ -127,7 +127,7 @@ export function createRig(index, color, model) {
   };
   /** Fixes a rigid thing, drawn where it belongs on the sculpture, to a bone. */
   const attach = (kit, name, mirrored = false) => {
-    const thing = kit.build(DRESSED, !model.poses); // the body alone is shadow enough for a villager
+    const thing = kit.build(DRESSED, !model.folk); // the body alone is shadow enough for a villager
     const holder = new THREE.Group();
     holder.position.set(...clay.bones[name].at.map((v) => -v));
     if (mirrored) thing.scale.x = -1;
@@ -135,7 +135,7 @@ export function createRig(index, color, model) {
     bones[name].add(holder);
     return holder;
   };
-  const skin = wrap(geometry);
+  const skin = geometry && wrap(geometry); // a rock monster has none
   const small = []; // things nobody can make out from afar
   for (const [name, kit] of Object.entries(rigid)) {
     const part = attach(kit, name);
@@ -144,7 +144,7 @@ export function createRig(index, color, model) {
     if (twin !== name && !rigid[twin]) small.push(attach(kit, twin, true));
   }
   const lids = attach(model.lids, 'head');
-  const ownHat = model.hatGeometry && [wrap(model.hatGeometry), ...Object.entries(model.hatRigid).map(([name, kit]) => attach(kit, name))];
+  const ownHat = model.hatRigid && [...(model.hatGeometry ? [wrap(model.hatGeometry)] : []), ...Object.entries(model.hatRigid).map(([name, kit]) => attach(kit, name))];
   const worn = new Map(); // slot -> { id, thing }
 
   const held = (kit) => {
@@ -154,6 +154,7 @@ export function createRig(index, color, model) {
     return group;
   };
   const weapon = held(model.weapon);
+  weapon.scale.setScalar(model.weaponScale ?? 1);
   const map = model.map && held(model.map);
   const bomb = model.bomb && held(model.bomb);
   const bands = model.fork && createBands(model.fork);
@@ -163,7 +164,8 @@ export function createRig(index, color, model) {
     const holder = new THREE.Group();
     const [x, y, z] = model.wingAt, chest = clay.bones.chest.at;
     holder.position.set(x * side, y - chest[1], z - chest[2]);
-    holder.scale.x = side;
+    holder.scale.setScalar(model.wingScale ?? 1);
+    holder.scale.x *= side;
     const arm = model.wing.build(DRESSED);
     const tip = model.wingTip.build(DRESSED);
     tip.position.set(...WRIST);
@@ -176,15 +178,17 @@ export function createRig(index, color, model) {
   if (dome) root.add(dome.mesh);
   const bolts = model.lightning && createLightning();
   bolts?.forEach((bolt) => { bolt.position.set(...model.lightning); weapon.add(bolt); });
-  const ribbon = model.edge && createRibbon(color, model.edge, weapon, root);
-  const streak = index === 0 && model.edge ? createStreak(color) : null;
+  const ribbon = model.edge && createRibbon(model.glow ?? color, model.edge, weapon, root);
+  // The dash is Blinx's own, unless the model says otherwise.
+  const streakColor = model.streak ?? (index === 0 && model.edge ? color : null);
+  const streak = streakColor ? createStreak(streakColor) : null;
   if (streak) root.add(streak.group);
 
   // Arms bend down and out, legs bend forward.
   const bend = { armR: new THREE.Vector3(0.45, -0.75, 0.5), armL: new THREE.Vector3(-0.45, -0.75, 0.5), legR: new THREE.Vector3(0.12, 0, -1), legL: new THREE.Vector3(-0.12, 0, -1) };
   const arms = ['R', 'L'].map((s) => createReach(bones, [`arm${s}`, `fore${s}`, `hand${s}`], clay, new THREE.Vector3(0, -0.2, 1)));
   const legs = ['R', 'L'].map((s) => createReach(bones, [`leg${s}`, `shin${s}`, `foot${s}`], clay, new THREE.Vector3(0, 0, -1)));
-  const loose = LOOSE[index].map(([names, options]) => createLoose(bones, names, options));
+  const loose = (LOOSE[index] ?? []).map(([names, options]) => createLoose(bones, names, options));
   const legLength = clay.bones.legR.at[1] - clay.bones.footR.at[1];
 
   const poses = {};
@@ -232,7 +236,7 @@ export function createRig(index, color, model) {
     size,
     /** Draws fewer details from far away. */
     detail(close) {
-      skin.castShadow = close;
+      if (skin) skin.castShadow = close;
       for (const part of small) part.visible = close;
     },
     /** wearing: slot -> item id, see cosmetics.js. */
@@ -273,7 +277,7 @@ export function createRig(index, color, model) {
       hearts = f.hearts;
       if (f.blockedFlash > 0.24) { kick('z', 2.2); kick('sz', 1.5); kick('cp', 3); }
       // The dome bursts: he goes up on his toes, then down into his knees.
-      if (charge > NOVA.hold * 0.9 && f.charge === 0 && f.blocking) { kick('dip', 4); kick('y', -5); kick('cp', -6); }
+      if (charge > NOVA.hold * 0.9 && f.charge === 0 && f.domeless > 0) { kick('dip', 4); kick('y', -5); kick('cp', -6); }
       charge = f.charge;
       if (f.grounded && !wasGrounded) { kick('dip', clamp(-fallSpeed * 0.2, 0, 2.6)); kick('cp', -clamp(-fallSpeed * 0.3, 0, 3)); kick('np', -2); }
       wasGrounded = f.grounded;
@@ -300,7 +304,7 @@ export function createRig(index, color, model) {
       const step = Math.sin(walk);
 
       // ---- Which pose to go for
-      const rolling = f.dash > 0 && index >= 2;
+      const rolling = f.dash > 0 && f.dashKind === 'roll', hopping = f.dash > 0 && f.dashKind === 'hop', dashing = f.dash > 0 && f.dashKind === 'dash';
       const onGuard = smooth(fight * 2);
       goal.set(poses.idle);
       blend(poses.ready, onGuard);
@@ -315,7 +319,14 @@ export function createRig(index, color, model) {
         goal[N.np] += Math.sin(time * 6) * 0.07 * talk;
       }
       let strength = 13, bounce = 0.72;
-      if (f.dash > 0 && !rolling) { goal.set(poses.dash); strength = 42; bounce = 0.9; }
+      if (dashing) { goal.set(poses.dash); strength = 42; bounce = 0.9; }
+      if (hopping) {
+        // Leans into it with the arms back, then reaches out with the feet
+        const t = 1 - f.dash / HOP.time;
+        blend(poses.air, 1);
+        goal[N.cp] -= 0.35 * (1 - t); goal[N.hp] -= 0.2 - t * 0.45; goal[N.np] += 0.25; goal[N.lz] += 0.16; goal[N.rz] -= t * 0.16; goal[N.fz] -= t * 0.24;
+        strength = 30; bounce = 0.8;
+      }
       if (f.blocking) { strength = 26; bounce = 0.75; }
 
       let through = -1; // how far into the strike, 0 to 1
@@ -326,7 +337,7 @@ export function createRig(index, color, model) {
         const swing = poses.swings[f.combo];
         const feet = goal.slice(N.rx);
         // The weapon starts to move just before the blow counts, so it is on the target when it lands.
-        const lead = index >= 2 ? 0 : swing.heavy ? 0.14 : 0.08;
+        const lead = swingOf(f).shot ? 0 : swing.heavy ? 0.14 : 0.08;
         const length = swing.heavy ? lead + 0.03 : lead + active;
         if (f.attackTime < windup - lead) {
           goal.set(swing.windup);
@@ -385,6 +396,7 @@ export function createRig(index, color, model) {
       airJumps = f.airJumps;
       flip = f.grounded ? 0 : Math.max(0, flip - dt);
       middle.rotation.set(0, spin, 0);
+      if (hopping) middle.rotation.x = -0.32 * Math.cos(Math.PI * (1 - f.dash / HOP.time)); // forward, and back for the landing
       if (flip > 0 && !wings) middle.rotation.x = -Math.PI * 2 * smooth(1 - flip / FLIP);
       const curl = rolling ? Math.sin(Math.PI * Math.min(1, (f.dash / ROLL.time) * 1.15)) : 0;
       middle.position.set(shiver, centre * size * (1 - curl * 0.38), 0);
@@ -396,7 +408,7 @@ export function createRig(index, color, model) {
         axis.set(-Math.cos(angle), 0, Math.sin(angle));
         middle.quaternion.setFromAxisAngle(axis, Math.PI * 2 * (1 - f.dash / ROLL.time));
       }
-      dash = ease(dash, f.dash > 0 && !rolling ? 1 : 0, dt, f.dash > 0 ? 40 : 9);
+      dash = ease(dash, dashing ? 1 : 0, dt, dashing ? 40 : 9);
       if (wings) {
         fly = ease(fly, f.gliding ? 1 : 0, dt, f.gliding ? 11 : 9);
         level = ease(level, smooth((9 - f.vy) / 10), dt, 6);
@@ -533,7 +545,7 @@ export function createRig(index, color, model) {
         }
         middle.position.y += fly * falling * depth * 0.1;
       }
-      ribbon?.update(frozen ? 0 : dt, (through >= 0 && through < 1.05) || f.dash > 0 || whirling, whirling || (attacking && f.combo === 2));
+      ribbon?.update(frozen ? 0 : dt, (through >= 0 && through < 1.05) || dashing || whirling, whirling || (attacking && f.combo === 2));
       if (streak) {
         streak.group.visible = dash > 0.03;
         streak.power.value = dash * 0.9;
@@ -544,8 +556,8 @@ export function createRig(index, color, model) {
         mesh.visible = guard > 0.02;
         // It hums louder and shakes more, the closer it is to going off.
         const full = charge / NOVA.hold, pulse = 0.5 + 0.5 * Math.sin(time * (6 + full * 26));
-        mesh.scale.setScalar((0.3 + guard * 0.85) * (1 + full * 0.1 + full * full * pulse * 0.05));
-        mesh.position.y = 0.42;
+        mesh.scale.setScalar((model.domeSize ?? 1) * (0.3 + guard * 0.85) * (1 + full * 0.1 + full * full * pulse * 0.05));
+        mesh.position.y = 0.42 * (model.domeSize ?? 1);
         uniforms.uTime.value = time;
         uniforms.uPower.value = guard;
         uniforms.uFlash.value = f.blockedFlash * 4 + full * full * (0.12 + pulse * 0.4);

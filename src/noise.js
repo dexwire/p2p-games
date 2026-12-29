@@ -18,14 +18,25 @@ export const hash = (x, y, z) => {
 export const fade = (t) => t * t * (3 - 2 * t);
 export const mix = (a, b, t) => a + (b - a) * t;
 
+// The land asks for the same corners over and over while it is built, and looking one up is faster than its sine.
+const KEPT = 1 << 14, corners = new Float64Array(KEPT), keys = new Int32Array(KEPT * 3).fill(0x7fffffff);
+function corner(x, y, z) {
+  const at = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) & (KEPT - 1), k = at * 3;
+  if (keys[k] === x && keys[k + 1] === y && keys[k + 2] === z) return corners[at];
+  keys[k] = x;
+  keys[k + 1] = y;
+  keys[k + 2] = z;
+  return (corners[at] = hash(x, y, z));
+}
+
 /** Smooth noise from 0 to 1. */
 export function noise(x, y, z = 0) {
   const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z);
   const u = fade(x - X), v = fade(y - Y), w = fade(z - Z);
   const layer = (k) => mix(
-    mix(hash(X, Y, k), hash(X + 1, Y, k), u),
-    mix(hash(X, Y + 1, k), hash(X + 1, Y + 1, k), u), v);
-  return mix(layer(Z), layer(Z + 1), w);
+    mix(corner(X, Y, k), corner(X + 1, Y, k), u),
+    mix(corner(X, Y + 1, k), corner(X + 1, Y + 1, k), u), v);
+  return w === 0 ? layer(Z) : mix(layer(Z), layer(Z + 1), w);
 }
 
 /** 0 below a, 1 above b, smooth between. Works with a > b too. */

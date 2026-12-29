@@ -72,25 +72,25 @@ const SLEDGE = {
   ],
 };
 
-// ---- Rang: small, springy, never quite still
-const rang = pose({}, { x: 0.31, y: 0.5, z: -0.12, pitch: 0.75, yaw: -0.1, roll: 0, two: 0, lx: -0.31, ly: 0.5, lz: -0.04, rx: 0.02, rz: 0.02, fx: -0.02, fz: -0.02 });
-const rangReady = pose(rang, { x: 0.17, y: 0.7, z: -0.27, pitch: 1.35, yaw: 0.1, lx: -0.14, ly: 0.68, lz: -0.2, dip: 0.07, hy: 0.3, cy: 0.15, cp: -0.12, ny: -0.35, np: 0.1, rz: -0.12, rx: 0.03, fz: 0.13, fx: -0.05 });
+// ---- Gimpers: small, springy, never quite still
+const gimpers = pose({}, { x: 0.31, y: 0.5, z: -0.12, pitch: 0.75, yaw: -0.1, roll: 0, two: 0, lx: -0.31, ly: 0.5, lz: -0.04, rx: 0.02, rz: 0.02, fx: -0.02, fz: -0.02 });
+const gimpersReady = pose(gimpers, { x: 0.17, y: 0.7, z: -0.27, pitch: 1.35, yaw: 0.1, lx: -0.14, ly: 0.68, lz: -0.2, dip: 0.07, hy: 0.3, cy: 0.15, cp: -0.12, ny: -0.35, np: 0.1, rz: -0.12, rx: 0.03, fz: 0.13, fx: -0.05 });
 const draw = { x: 0.1, y: 0.86, z: -0.37, pitch: 1.5, yaw: 0, lx: -0.13, ly: 0.93, lz: 0.02, dip: 0.09, sz: 0.04, hy: 0.45, cy: 0.5, cp: 0.05, cr: 0.05, ny: -0.8, np: 0.02, rz: -0.16, fz: 0.17 };
 const loose = { x: 0.13, y: 0.94, z: -0.33, pitch: 1.05, yaw: -0.15, lx: -0.33, ly: 1.0, lz: 0.16, dip: 0.02, sz: 0.09, hy: 0.55, cy: 0.75, cp: 0.16, cr: 0.1, ny: -1, rz: -0.12, fz: 0.18 };
-const RANG = {
-  idle: rang,
-  ready: rangReady,
-  run: pose(rang, { x: 0.3, y: 0.58, z: -0.14, pitch: 0.6, yaw: -0.5, lx: -0.3, ly: 0.58, lz: -0.14, dip: 0.05, hp: -0.18, cp: -0.16, np: 0.26, rx: 0, rz: 0, fx: 0, fz: 0 }),
-  air: pose(rang, { x: 0.36, y: 0.9, z: -0.05, lx: -0.36, ly: 0.9, lz: -0.05, ry: 0.12, rz: -0.08, fy: 0.05, fz: 0.12 }),
+const GIMPERS = {
+  idle: gimpers,
+  ready: gimpersReady,
+  run: pose(gimpers, { x: 0.3, y: 0.58, z: -0.14, pitch: 0.6, yaw: -0.5, lx: -0.3, ly: 0.58, lz: -0.14, dip: 0.05, hp: -0.18, cp: -0.16, np: 0.26, rx: 0, rz: 0, fx: 0, fz: 0 }),
+  air: pose(gimpers, { x: 0.36, y: 0.9, z: -0.05, lx: -0.36, ly: 0.9, lz: -0.05, ry: 0.12, rz: -0.08, fy: 0.05, fz: 0.12 }),
   swings: [
-    swing(rangReady, draw, loose, { ...loose, dip: 0.05 }),
-    swing(rangReady, { ...draw, dip: 0.13, y: 0.82, ly: 0.88 }, loose, { ...loose, cy: 0.6 }),
+    swing(gimpersReady, draw, loose, { ...loose, dip: 0.05 }),
+    swing(gimpersReady, { ...draw, dip: 0.13, y: 0.82, ly: 0.88 }, loose, { ...loose, cy: 0.6 }),
     // Kneels, pulls as far as he can, and the shot throws him back
-    swing(rangReady, { ...draw, dip: 0.2, sz: -0.02, y: 0.78, ly: 0.86, lz: 0.1, lx: -0.17, cy: 0.7, cp: 0.12, ny: -1.05, rz: -0.24, fz: 0.22, fx: -0.05 },
+    swing(gimpersReady, { ...draw, dip: 0.2, sz: -0.02, y: 0.78, ly: 0.86, lz: 0.1, lx: -0.17, cy: 0.7, cp: 0.12, ny: -1.05, rz: -0.24, fz: 0.22, fx: -0.05 },
       { ...loose, dip: -0.08, sz: 0.16, ry: 0.1, fy: 0.12, cp: 0.3 }, { ...loose, dip: 0.12, sz: 0.2, cp: 0.12, rz: -0.02, fz: 0.32 }),
   ],
-  windThrow: pose(rangReady, { x: 0.24, y: 0.74, z: -0.3, lx: -0.24, ly: 1.12, lz: 0.2, dip: 0.12, sz: 0.08, hy: 0.4, cy: 0.7, cp: 0.25, ny: -0.9, rz: -0.2, ry: 0.08, fz: 0.2 }),
-  throw: pose(rangReady, { x: 0.3, y: 0.62, z: 0.02, lx: -0.02, ly: 0.9, lz: -0.4, dip: 0.1, sz: -0.14, hy: -0.4, cy: -0.65, cp: -0.35, ny: 0.8, np: 0.2, rz: -0.28, fz: 0.26, fy: 0.03 }),
+  windThrow: pose(gimpersReady, { x: 0.24, y: 0.74, z: -0.3, lx: -0.24, ly: 1.12, lz: 0.2, dip: 0.12, sz: 0.08, hy: 0.4, cy: 0.7, cp: 0.25, ny: -0.9, rz: -0.2, ry: 0.08, fz: 0.2 }),
+  throw: pose(gimpersReady, { x: 0.3, y: 0.62, z: 0.02, lx: -0.02, ly: 0.9, lz: -0.4, dip: 0.1, sz: -0.14, hy: -0.4, cy: -0.65, cp: -0.35, ny: 0.8, np: 0.2, rz: -0.28, fz: 0.26, fy: 0.03 }),
 };
 
 // ---- Muddletop: big gestures from a small wizard
@@ -119,7 +119,7 @@ const MUDDLETOP = {
   ],
 };
 
-export const POSES = [BLINX, SLEDGE, RANG, MUDDLETOP];
+export const POSES = [BLINX, SLEDGE, GIMPERS, MUDDLETOP];
 
 // ---- Their relatives: empty hands, or a stick to lean on. They never fight. talk waves the free hand.
 /** hips, shoulder: heights. out: how far the hands hang from the middle. */

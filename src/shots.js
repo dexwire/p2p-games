@@ -1,8 +1,9 @@
 // Things that fly: slingshot stones, magic balls and bombs. Reads world.shots, never changes them.
 import * as THREE from '../vendor/three.module.js';
+import { flat } from './post.js';
 import { Kit, ball, boulder, limb, ring, rod } from './kit.js';
 
-/** A round bomb with a brass cap and a lit fuse. Radius 1. Rang also carries and holds these. */
+/** A round bomb with a brass cap and a lit fuse. Radius 1. Gimpers also carries and holds these. */
 export function bombKit(scale = 1) {
   return new Kit()
     .add(ball(20, 14), '#3a3644', { scale, finish: 'gloss' })
@@ -17,8 +18,8 @@ const MODELS = {
   bomb: () => bombKit(0.24).build(),
   magic() {
     const group = new THREE.Group();
-    group.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), new THREE.MeshBasicMaterial({ color: '#e2fdff', toneMapped: false })));
-    const halo = new THREE.MeshBasicMaterial({ color: '#2fd6c8', transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    group.add(new THREE.Mesh(new THREE.SphereGeometry(0.13, 16, 12), flat(new THREE.MeshBasicMaterial({ color: '#e2fdff' }), 2)));
+    const halo = flat(new THREE.MeshBasicMaterial({ color: '#2fd6c8', transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false }), 1.8);
     for (const size of [0.2, 0.28]) group.add(new THREE.Mesh(new THREE.SphereGeometry(size, 16, 12), halo));
     return group;
   },

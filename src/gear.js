@@ -1,5 +1,6 @@
 // What heroes carry and conjure: the magic dome, lightning, slingshot bands, and the light a weapon leaves behind.
 import * as THREE from '../vendor/three.module.js';
+import { flat } from './post.js';
 import { Kit, ball, pointing, rod } from './kit.js';
 import { random } from './noise.js';
 
@@ -36,6 +37,7 @@ export function createDome(color) {
         float wave = 0.5 + 0.5 * sin(vPos.y * 9.0 - uTime * 5.0);
         float strength = rim * 0.85 + lines * (0.14 + 0.3 * wave) + 0.05 + uFlash * 0.8;
         gl_FragColor = vec4(mix(uColor, vec3(1.0), rim * 0.35 + uFlash * 0.6), strength * uPower);
+        gl_FragColor.rgb = pow(max(gl_FragColor.rgb, vec3(0.0)), vec3(2.2)) * 1.5;
       }`,
   });
   const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 20, 0, Math.PI * 2, 0, Math.PI * 0.62), material);
@@ -46,7 +48,7 @@ export function createDome(color) {
 // A few jagged bolts to flick between.
 export function createLightning() {
   const rand = random(77);
-  const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const material = flat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 2.2);
   return Array.from({ length: 5 }, () => {
     const kit = new Kit();
     for (let b = 0; b < 3; b++) {
@@ -90,7 +92,7 @@ export function createThunderbolts() {
       const from = main[k], out = rand() * Math.PI * 2;
       line(from, from.clone().add(new THREE.Vector3(Math.cos(out) * 1.3, -1.9, Math.sin(out) * 1.3)), 4, 0.008, 0.6);
     }
-    return kit.build({ glow: new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }) }, false);
+    return kit.build({ glow: flat(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 1.8) }, false);
   });
 }
 
@@ -159,6 +161,7 @@ export function createStreak(color) {
         float lines = 0.55 + 0.45 * sin(vUv.y * 46.0);
         float a = pow(1.0 - vUv.x, 1.6) * smoothstep(1.0, 0.3, across) * lines;
         gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.9, 0.7), smoothstep(0.45, 0.0, across) * 0.7), a * uPower);
+        gl_FragColor.rgb = pow(max(gl_FragColor.rgb, vec3(0.0)), vec3(2.2)) * 1.5;
       }`,
   });
   const group = new THREE.Group();
@@ -199,6 +202,7 @@ export function createRibbon(color, edge, weapon, root) {
         float rim = smoothstep(0.8, 0.96, vPlace.y) * smoothstep(1.0, 0.97, vPlace.y);
         float a = (body * streaks * fresh * 0.75 + rim * fresh * 0.9) * smoothstep(0.0, 0.25, fresh) * uPower;
         gl_FragColor = vec4(mix(uColor, vec3(1.0, 0.97, 0.88), rim * 0.8 + fresh * fresh * 0.45), a);
+        gl_FragColor.rgb = pow(max(gl_FragColor.rgb, vec3(0.0)), vec3(2.2)) * 1.5;
       }`,
   });
   const mesh = new THREE.Mesh(g, material);

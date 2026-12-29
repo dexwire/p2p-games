@@ -2,8 +2,9 @@
 // so shoulders, elbows and knees have no seams. Clothes are further layers over the same body.
 import * as THREE from '../vendor/three.module.js';
 import { smooth } from './noise.js';
+import { surfaced, surfaceOf } from './surface.js';
 
-/** What a surface is made of. The pattern is drawn by the material below. */
+/** What a surface is made of. The pattern comes from surface.js. */
 export const GRAIN = { skin: 0, scales: 1, cloth: 2, leather: 3, hair: 4 };
 
 const len = (x, y, z = 0) => Math.sqrt(x * x + y * y + z * z); // much faster than Math.hypot
@@ -168,7 +169,7 @@ export class Clay {
    * bones: name -> { at: [x, y, z], parent }. Names that end in R get a twin that ends in L.
    * coarse: above 1 makes a simpler body with fewer triangles.
    */
-  constructor(bones, cell = 0.0185, coarse = 1) {
+  constructor(bones, cell = 0.016, coarse = 1) {
     this.bones = {};
     this.cell = cell * coarse;
     this.coarse = coarse;
@@ -337,78 +338,27 @@ export class Clay {
   }
 }
 
-// Shared by everything a hero is made of: a fine surface pattern, and light that catches the edges.
-const PATTERN = `
-  float hash3(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-  float soft(vec3 p) {
-    vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(mix(hash3(i), hash3(i + vec3(1,0,0)), f.x), mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
-      mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x), mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y), f.z);
-  }
-  // Rounded cells, for scales and leather: high in the middle, low at the edges.
-  float cells(vec3 p) {
-    vec3 i = floor(p), f = fract(p); float a = 9.0, b = 9.0;
-    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
-      vec3 g = vec3(x, y, z); vec3 o = vec3(hash3(i + g), hash3(i + g + 17.0), hash3(i + g + 41.0)) * 0.7 + 0.15;
-      float d = length(g + o - f); if (d < a) { b = a; a = d; } else if (d < b) b = d;
-    }
-    return smoothstep(0.0, 0.5, b - a);
-  }`;
-
-/** Gives a standard material the pattern. grain: a number from GRAIN for the whole material, or null to read it per point. */
-export function dress(material, grain = null) {
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRest; varying float vGrain;\n${grain === null ? 'attribute float grain;' : ''}`)
-      .replace('#include <begin_vertex>', `#include <begin_vertex>\nvRest = position; vGrain = ${grain === null ? 'grain' : grain.toFixed(1)};`);
-    shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vRest; varying float vGrain;\n${PATTERN}\nfloat relief = 0.0;`)
-      .replace('#include <color_fragment>', `#include <color_fragment>
-        float close = length(fwidth(vRest)); // size of a pixel on the surface
-        float blotch = soft(vRest * 9.0) * 0.6 + soft(vRest * 23.0) * 0.4;
-        diffuseColor.rgb *= 0.92 + blotch * 0.16;
-        if (vGrain > 0.5 && vGrain < 1.5) {
-          float s = cells(vRest * vec3(36.0, 42.0, 36.0));
-          float fine = smoothstep(0.012, 0.003, close);
-          relief = s * 0.0028 * fine; diffuseColor.rgb *= mix(1.0, 0.8 + 0.24 * s, fine);
-        } else if (vGrain > 1.5 && vGrain < 2.5) {
-          float fine = smoothstep(0.004, 0.001, close);
-          vec3 w = vRest * 520.0; float weave = sin(w.x + w.z) * sin(w.y + w.x * 0.3);
-          relief = weave * 0.0009 * fine + soft(vRest * vec3(16.0, 7.0, 16.0)) * 0.018; diffuseColor.rgb *= 1.0 + weave * 0.06 * fine;
-        } else if (vGrain > 2.5 && vGrain < 3.5) {
-          float fine = smoothstep(0.012, 0.003, close);
-          float s = cells(vRest * 62.0); float worn = soft(vRest * 12.0 + 7.0);
-          relief = s * 0.0016 * fine + worn * 0.012; diffuseColor.rgb *= mix(1.0, 0.84 + 0.18 * s, fine) * (0.82 + 0.4 * worn * worn);
-        } else if (vGrain > 3.5) {
-          float fine = smoothstep(0.016, 0.004, close);
-          float s = soft(vec3(vRest.x * 62.0 + sin(vRest.y * 14.0) * 1.6, vRest.y * 7.0, vRest.z * 62.0));
-          relief = s * 0.011 * fine; diffuseColor.rgb *= mix(1.0, 0.62 + 0.66 * s, fine);
-        } else {
-          relief = soft(vRest * 38.0) * 0.0022 * smoothstep(0.02, 0.005, close);
-        }`)
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        {
-          vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition);
-          vec3 r1 = cross(py, normal), r2 = cross(normal, px);
-          float det = dot(px, r1) * faceDirection;
-          vec3 g = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
-          normal = normalize(abs(det) * normal - g);
-        }`)
-      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        float edge = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.0);
-        totalEmissiveRadiance += (diffuseColor.rgb * 0.5 + vec3(0.05, 0.06, 0.08)) * edge * (0.35 + 0.65 * max(0.0, normal.y));`);
-  };
-  material.customProgramCacheKey = () => `dress ${grain}`;
-  return material;
-}
-
 const std = (options) => new THREE.MeshStandardMaterial({ vertexColors: true, ...options });
+/** Characters are small, so the pattern on them is finer than on houses. The light catches their edges. */
+const dress = (material) => surfaced(material, { fine: 2.6, rim: true });
 export const SKIN = dress(std({ roughness: 0.72 }));
 /** Replaces the plain finishes of a Kit for things that heroes wear and carry. */
 export const DRESSED = {
-  matte: dress(std({ roughness: 0.78 }), GRAIN.skin),
-  cloth: dress(std({ roughness: 0.92, side: THREE.DoubleSide }), GRAIN.skin),
-  leather: dress(std({ roughness: 0.66 }), GRAIN.leather),
-  hair: dress(std({ roughness: 0.7 }), GRAIN.hair),
-  metal: dress(std({ roughness: 0.3, metalness: 0.85 }), GRAIN.skin),
+  matte: dress(std({ roughness: 0.74 })),
+  cloth: dress(std({ roughness: 0.9, side: THREE.DoubleSide })),
+  leather: dress(std({ roughness: 0.66 })),
+  hair: dress(std({ roughness: 0.7 })),
+  metal: dress(std({ roughness: 0.3, metalness: 0.85 })),
 };
+
+/** The surface that belongs to each kind of grain. An owl has feathers for hair. */
+const MADE_OF = { skin: 'skin', scales: 'scales', cloth: 'cloth', leather: 'leather', hair: 'fur' };
+/** Adds to a sculpted body what surface.js needs. It lies on the body as it stands at rest, and moves with it. */
+export function clad(geometry, { hair = 'fur' } = {}) {
+  const kinds = Object.keys(GRAIN).map((name) => surfaceOf(name === 'hair' ? hair : MADE_OF[name]));
+  geometry.setAttribute('lay', geometry.attributes.position);
+  geometry.setAttribute('layN', geometry.attributes.normal);
+  geometry.setAttribute('surf', new THREE.BufferAttribute(Uint8Array.from(geometry.attributes.grain.array, (g) => kinds[g]), 1));
+  geometry.setAttribute('wear', new THREE.BufferAttribute(new Float32Array(geometry.attributes.position.count), 1)); // worked into the colours already
+  return geometry;
+}

@@ -1,6 +1,7 @@
-// The whirlwind and the balloon carry heroes up to the owls' island. Rules only, no drawing.
-// Whoever rides has fighter.ride: { kind: 'whirl', t, angle } or { kind: 'balloon', seat }. Nothing can touch them meanwhile.
-import { BALLOON, WHIRL, balloonPath, whirlPath } from './island.js';
+// The hot spring and the balloon carry heroes up to the owls' islands. Rules only, no drawing.
+// Whoever rides has fighter.ride: { kind: 'spring', t } or { kind: 'balloon', seat }. Nothing can touch them meanwhile.
+import { BALLOON, SPRING, balloonPath, springPath } from './island.js';
+import { edgeOf, topOf } from './sim.js';
 
 const BOARD = 3.2; // metres from which someone can climb into the basket
 const BASKET = 1; // its radius
@@ -8,13 +9,13 @@ const WAIT = 1.6; // seconds until it leaves, so that others can climb in too
 const HOME = 9; // seconds until it goes back down on its own
 const CALL = 6; // someone this close to the empty landing place calls it over
 
-/** end: where the balloon is, or was last: 0 in the village, 1 on the island. t: share of the way to the other end. */
+/** end: where the balloon is, or was last: 0 with the goblins in the snow, 1 on the island. t: share of the way to the other end. */
 export function createBalloon(land) {
   return land.ways ? { ...land.ways.balloon[0], end: 0, t: 0, flying: false, wait: 0 } : null;
 }
 
-/** Nothing goes up while the island is still closed. */
-export const isRunning = (land) => land.gates?.has('sky') ?? true;
+/** Nothing goes up while its island is still closed. ride: 'spring' or 'balloon'. */
+export const isRunning = (land, ride) => land.gates?.has(ride === 'spring' ? 'sky' : 'snowsky') ?? true;
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const riders = (world) => world.fighters.filter((f) => f.ride?.kind === 'balloon');
@@ -22,7 +23,7 @@ const riders = (world) => world.fighters.filter((f) => f.ride?.kind === 'balloon
 /** True when this hero could climb in now. */
 export function canBoard(world, f) {
   const b = world.balloon;
-  return b !== null && isRunning(world.land) && !b.flying && !f.ride && f.down === 0 && flat(b, f) < BOARD && Math.abs(b.y - f.y) < 1.5;
+  return b !== null && isRunning(world.land, 'balloon') && !b.flying && !f.ride && f.down === 0 && flat(b, f) < BOARD && Math.abs(b.y - f.y) < 1.5;
 }
 
 export function board(world, f) {
@@ -42,30 +43,33 @@ function begin(f, ride) {
 
 export function stepRides(world, dt) {
   const { land, fighters, events } = world;
-  if (!world.balloon || !isRunning(land)) return;
-  const { whirl, balloon: ends } = land.ways;
+  if (!world.balloon) return;
+  const { spring, balloon: ends } = land.ways;
   const heroes = fighters.filter((f) => f.kind === 'player' && f.down === 0);
 
-  for (const f of heroes) {
-    if (!f.ride && flat(f, whirl[0]) < WHIRL.r && f.y < whirl[0].y + 5) {
-      begin(f, { kind: 'whirl', t: 0, angle: Math.atan2(f.z - whirl[0].z, f.x - whirl[0].x), from: f.y - whirl[0].y });
-      events.push({ type: 'whirl', kind: f.kind, fighter: f, x: f.x, y: f.y, z: f.z });
+  if (isRunning(land, 'spring')) for (const f of heroes) {
+    if (!f.ride && flat(f, spring[0]) < SPRING.r && f.y < spring[0].y + 2) {
+      begin(f, { kind: 'spring', t: 0, from: { x: f.x - spring[0].x, y: f.y - spring[0].y, z: f.z - spring[0].z } });
+      events.push({ type: 'spring', kind: f.kind, fighter: f, x: f.x, y: f.y, z: f.z });
     }
-    if (f.ride?.kind !== 'whirl') continue;
+    if (f.ride?.kind !== 'spring') continue;
     const { ride } = f;
-    ride.t = Math.min(1, ride.t + dt / WHIRL.time);
+    ride.t = Math.min(1, ride.t + dt / SPRING.time);
     // Heroes who go up together do not land on top of each other.
     const side = ((f.player ?? 0) - 1.5) * 0.9;
-    const to = { x: whirl[1].x + side * 0.6, y: whirl[1].y, z: whirl[1].z - side * 0.8 };
-    const p = whirlPath([whirl[0], to], ride.t, ride.angle);
+    const to = { x: spring[1].x + side * 0.6, y: spring[1].y, z: spring[1].z - side * 0.8 };
+    const p = springPath([spring[0], to], ride.t);
+    const settle = Math.max(0, 1 - ride.t * 7); // from where they stepped in to the middle
+    for (const k of ['x', 'y', 'z']) p[k] += ride.from[k] * settle;
     const vy = (p.y - f.y) / dt;
-    Object.assign(f, p, { grounded: false, vy: 0, y: p.y + ride.from * Math.max(0, 1 - ride.t * 5) });
+    Object.assign(f, p, { grounded: false, vy: 0 });
     // Turns to look at the island on the way over.
     const look = Math.atan2(f.x - land.ways.middle.x, f.z - land.ways.middle.z) - f.yaw;
     f.yaw += Math.atan2(Math.sin(look), Math.cos(look)) * (1 - Math.exp(-2.5 * dt));
     if (ride.t === 1) Object.assign(f, { ride: null, vy: Math.max(-6, vy), airJumps: 1 });
   }
 
+  if (!isRunning(land, 'balloon')) return;
   const b = world.balloon;
   const inside = riders(world);
   if (b.flying) {
@@ -73,7 +77,7 @@ export function stepRides(world, dt) {
     Object.assign(b, balloonPath(ends, b.end ? 1 - b.t : b.t));
     if (b.t === 1) {
       Object.assign(b, ends[1 - b.end], { end: 1 - b.end, t: 0, flying: false, wait: 0 });
-      inside.forEach((f, i) => stepOut(f, b, land.ways.exits[b.end], i));
+      for (const f of inside) stepOut(f, b, land, inside);
       inside.length = 0;
       events.push({ type: 'dock', x: b.x, y: b.y, z: b.z });
     }
@@ -100,8 +104,22 @@ export function stepRides(world, dt) {
   }
 }
 
-// exit: the way out of the basket, an angle.
-function stepOut(f, b, exit, i) {
-  const a = exit + (i - 1) * 0.55, r = BASKET + f.stats.radius + 0.35;
-  Object.assign(f, { ride: null, x: b.x + Math.cos(a) * r, z: b.z + Math.sin(a) * r, y: b.y + 0.2, vy: 0, yaw: Math.atan2(-Math.cos(a), -Math.sin(a)) });
+/** The height that someone would stand at here, coming from y. */
+function standing(land, x, y, z) {
+  const tops = land.near(x, z).filter((c) => !c.endless && edgeOf(c, x, z).dist <= 0.05).map((c) => topOf(c, x, z));
+  return Math.max(land.height(x, z), ...tops.filter((top) => top <= y));
+}
+
+// Out of the basket on the side they look at, or the closest one where there is room. They keep looking that way, so the view does not turn.
+function stepOut(f, b, land, others) {
+  const r = BASKET + f.stats.radius + 0.35, ahead = Math.atan2(-Math.cos(f.yaw), -Math.sin(f.yaw));
+  let spot = null;
+  for (let i = 0; i < 24 && !spot; i++) {
+    const a = ahead + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * (Math.PI / 12), x = b.x + Math.cos(a) * r, z = b.z + Math.sin(a) * r;
+    const further = standing(land, x + Math.cos(a) * 1.5, b.y + 0.6, z + Math.sin(a) * 1.5); // nor right at an edge
+    if (Math.abs(standing(land, x, b.y + 0.6, z) - b.y) > 0.5 || Math.abs(further - b.y) > 0.8 || land.solid(x, b.y + 1, z, 0.5)) continue;
+    if (others.every((o) => o === f || o.ride || Math.hypot(o.x - x, o.z - z) > 0.9)) spot = { x, z };
+  }
+  spot ??= { x: b.x + Math.cos(ahead) * r, z: b.z + Math.sin(ahead) * r };
+  Object.assign(f, { ride: null, ...spot, y: b.y + 0.2, vy: 0 });
 }

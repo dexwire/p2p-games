@@ -11,19 +11,27 @@
   <meta name="apple-mobile-web-app-title" content="Adventure Valley">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="description" content="Explore a valley full of caves, islands and quests together. A splitscreen game for kids, for 1 to 4 controllers.">
+  <link rel="preload" href="./pictures/hat.webp" as="image">
+  <link rel="preload" href="./vendor/twemoji.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./style.css">
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/main.js" onerror="const f = document.querySelector('#fault'); f.textContent = 'The game could not be loaded. Reload to try again.'; f.hidden = false"></script>
 </head>
 <body>
+  <div id="splash" role="status" aria-label="Dexwire Games. Loading">
+    <img src="./pictures/hat.webp" alt="" width="640" height="541">
+    <p>Dexwire Games</p>
+    <span><i></i><i></i><i></i></span>
+  </div>
   <canvas id="game"></canvas>
   <div id="hud"></div>
-  <div id="map"><canvas width="160" height="160"></canvas></div>
+  <div id="map"><canvas width="240" height="240"></canvas></div>
+  <div id="touch" hidden></div>
   <p id="join-hint" hidden></p>
   <div id="scene" hidden></div>
   <main id="menu" class="menu"></main>
   <p id="fault" hidden></p>
   <button id="install" type="button" hidden>📲 Install</button>
   <button id="sound" type="button" aria-label="Sound on or off">🔇</button>
-  <button id="fullscreen" type="button" aria-label="Toggle full screen">⛶</button>
+  <button id="fullscreen" type="button" aria-label="Toggle full screen"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 </body>
 </html>
